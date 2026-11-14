@@ -11,6 +11,7 @@ dependencies = [
 [project.scripts]
 vitrapulse = "vitrapulse:main"
 vitrapulse-data = "vitrapulse.data.cli:main"
+vitrapulse-class-report = "vitrapulse.data.imbalance:main"
 
 [build-system]
 requires = ["uv_build>=0.10.9,<0.11.0"]

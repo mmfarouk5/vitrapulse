@@ -97,6 +97,19 @@ first_target = train.targets[0]
 first_target_mask = train.target_masks[0]
 ```
 
+Regenerate the class-distribution and imbalance report from those exact
+processed targets with:
+
+```bash
+uv run vitrapulse-class-report \
+  --processed-dir data/processed/ptbxl-1.0.3/vp-7label-v1/100hz \
+  --output docs/data/class_distribution_report.md
+```
+
+The report separates observed negatives from masked targets and presents exact
+positive support, prevalence, negative-to-positive ratios, and multi-label
+cardinality for train, validation, test, and the combined processed dataset.
+
 The target order is `NORM, MI, ISCHEMIA, STTC, BBB, OTHER_CD, HYP`. Official
 PTB-XL folds 1–8 are training, fold 9 is validation, and fold 10 is the final
 test set. The command verifies upstream checksums, full diagnostic-code mapping,
