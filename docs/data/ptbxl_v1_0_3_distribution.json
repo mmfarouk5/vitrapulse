@@ -109,6 +109,40 @@
     }
   },
   "patient_split_overlap_count": 0,
+  "processed_dataset": {
+    "manifest_sha256": "e09d95816ed42805072e3df2ff1cec1390fc9c6d77ef325a499c98ed0f266abd",
+    "processed_target_matrix_sha256": "4a799873994b930de2052e6934874d08047e0a79766620f820a1b90d0f94cddb",
+    "root": "data/processed/ptbxl-1.0.3/vp-7label-v1/100hz",
+    "sampling_rate_hz": 100,
+    "signal_quality_exclusions": {
+      "count": 2,
+      "issue_counts": {
+        "amplitude_out_of_range": 1,
+        "flatline_lead": 1
+      },
+      "records": [
+        {
+          "ecg_id": 12722,
+          "issues": [
+            "flatline_lead"
+          ],
+          "split": "train"
+        },
+        {
+          "ecg_id": 20045,
+          "issues": [
+            "amplitude_out_of_range"
+          ],
+          "split": "train"
+        }
+      ]
+    },
+    "split_counts": {
+      "test": 2157,
+      "train": 17071,
+      "validation": 2145
+    }
+  },
   "provenance": {
     "canonical_source": "https://physionet.org/content/ptb-xl/1.0.3/",
     "dataset": "PTB-XL",

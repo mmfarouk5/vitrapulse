@@ -91,6 +91,7 @@ def load_signal(
     data_dir: Path,
     sampling_rate: int = 100,
     preprocess: bool = True,
+    require_quality: bool = True,
 ) -> tuple[FloatArray, SignalQualityResult]:
     """Load one pinned PTB-XL waveform and apply the quality contract."""
     if sampling_rate not in {100, 500}:
@@ -106,7 +107,7 @@ def load_signal(
         lead_names=lead_names,
         config=SignalQualityConfig(sampling_rate=sampling_rate),
     )
-    if not quality.passed:
+    if require_quality and not quality.passed:
         raise SignalQualityError(
             f"ECG {record.ecg_id} failed signal checks: {quality.issues}"
         )

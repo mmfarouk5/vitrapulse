@@ -14,13 +14,17 @@ from vitrapulse.data.signals import metadata_quality_flags
 from vitrapulse.data.split import split_name
 
 
-def _target_fingerprint(bundle: DatasetBundle) -> str:
+def target_fingerprint_records(records: list[Any] | tuple[Any, ...]) -> str:
     digest = hashlib.sha256()
-    for labeled in sorted(bundle.included, key=lambda item: item.record.ecg_id):
+    for labeled in sorted(records, key=lambda item: item.record.ecg_id):
         values = "".join(str(value) for value in labeled.target.values)
         mask = "".join("1" if value else "0" for value in labeled.target.mask)
         digest.update(f"{labeled.record.ecg_id}:{values}:{mask}\n".encode())
     return digest.hexdigest()
+
+
+def target_fingerprint(bundle: DatasetBundle) -> str:
+    return target_fingerprint_records(bundle.included)
 
 
 def _label_support(records: list[Any]) -> dict[str, dict[str, float | int]]:
@@ -169,7 +173,7 @@ def build_distribution_report(bundle: DatasetBundle) -> dict[str, object]:
         "ignored_non_diagnostic_code_counts": dict(
             sorted(ignored_non_diagnostic.items())
         ),
-        "target_matrix_sha256": _target_fingerprint(bundle),
+        "target_matrix_sha256": target_fingerprint(bundle),
         "patient_split_overlap_count": 0,
         "clinical_review": {
             "status": "open",

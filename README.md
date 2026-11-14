@@ -42,12 +42,59 @@ Expected metadata files include `ptbxl_database.csv` and
 required for model development.
 
 Validate the pinned dataset, construct the leakage-safe seven-label targets,
-and regenerate the aggregate distribution evidence with:
+persist the model-ready 100 Hz arrays, and regenerate the aggregate distribution
+evidence with:
 
 ```bash
 uv run vitrapulse-data \
   --data-dir data/raw \
-  --output docs/data/ptbxl_v1_0_3_distribution.json
+  --output docs/data/ptbxl_v1_0_3_distribution.json \
+  --processed-dir data/processed/ptbxl-1.0.3/vp-7label-v1/100hz
+```
+
+The processed dataset is generated atomically and the command refuses to
+replace an existing output. To deliberately regenerate it after a code, mapping,
+or dataset change, repeat the command with `--overwrite`.
+
+```text
+data/processed/ptbxl-1.0.3/vp-7label-v1/100hz/
+├── manifest.json
+├── train/
+│   ├── signals.npy
+│   ├── targets.npy
+│   ├── target_masks.npy
+│   ├── ecg_ids.npy
+│   ├── patient_ids.npy
+│   └── quality_flags.npy
+├── validation/               # same aligned files
+└── test/                     # same aligned files
+```
+
+`signals.npy` contains median-centered `float32` ECGs with shape
+`(records, 1000, 12)`. The remaining memory-mapped arrays align on their first
+dimension. `manifest.json` records shapes, dtypes, file hashes, split counts,
+lead/label order, preprocessing and quality settings, provenance, and the target
+fingerprint.
+
+The current artifact contains 21,373 quality-valid ECGs (17,071 train, 2,145
+validation, and 2,157 test) and occupies about 979 MB. Two training ECGs are
+excluded in the manifest after waveform checks: ECG 12722 has a flat lead and
+ECG 20045 exceeds the configured amplitude bound. VP-02 must use the processed
+split counts and masks from this artifact rather than the earlier metadata-only
+counts.
+
+VP-02 can load the artifact without reading it fully into memory:
+
+```python
+from pathlib import Path
+
+from vitrapulse.data import load_processed_dataset
+
+dataset = load_processed_dataset(Path("data/processed/ptbxl-1.0.3/vp-7label-v1/100hz"))
+train = dataset.splits["train"]
+first_signal = train.signals[0]
+first_target = train.targets[0]
+first_target_mask = train.target_masks[0]
 ```
 
 The target order is `NORM, MI, ISCHEMIA, STTC, BBB, OTHER_CD, HYP`. Official
@@ -183,20 +230,3 @@ seed, environment, and artifact versions needed to reproduce a result.
 
 Do not deploy, publish packages or images, push model artifacts, promote a
 model, or run paid cloud workloads without explicit approval.
-
-## Reporting problems
-
-When opening an issue, include:
-
-- a minimal reproduction;
-- the command you ran and the complete relevant error;
-- operating system, Python version, and `uv --version`;
-- the current Git commit;
-- dataset version and relevant configuration, without sharing sensitive data.
-
-## Licensing
-
-No source-code license has been declared for VitraPulse yet. Unless the
-maintainers add a license, repository access does not grant permission to copy,
-modify, or redistribute the source code. The PTB-XL dataset has its own license
-and usage conditions.
