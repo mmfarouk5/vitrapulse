@@ -1,0 +1,20 @@
+[project]
+name = "vitrapulse"
+version = "0.1.0"
+
+requires-python = ">=3.12"
+dependencies = []
+
+[project.scripts]
+vitrapulse = "vitrapulse:main"
+
+[build-system]
+requires = ["uv_build>=0.10.9,<0.11.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "pytest-cov>=7.1.0",
+    "ruff>=0.17.5",
+]
