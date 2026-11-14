@@ -41,6 +41,23 @@ Expected metadata files include `ptbxl_database.csv` and
 `scp_statements.csv`. The waveform files distributed with the dataset are also
 required for model development.
 
+Validate the pinned dataset, construct the leakage-safe seven-label targets,
+and regenerate the aggregate distribution evidence with:
+
+```bash
+uv run vitrapulse-data \
+  --data-dir data/raw \
+  --output docs/data/ptbxl_v1_0_3_distribution.json
+```
+
+The target order is `NORM, MI, ISCHEMIA, STTC, BBB, OTHER_CD, HYP`. Official
+PTB-XL folds 1–8 are training, fold 9 is validation, and fold 10 is the final
+test set. The command verifies upstream checksums, full diagnostic-code mapping,
+patient separation, unknown/empty annotation policies, per-label support, and a
+deterministic target fingerprint. See
+[`docs/data/label_mapping_v1.md`](docs/data/label_mapping_v1.md) for the mapping
+rationale and open clinical-review dependency.
+
 The entire `data/` directory is ignored by Git. Never commit raw or processed
 records, Kaggle credentials, or other private data. DVC is the planned data
 versioning method, but it has not been configured yet. Until then, record the
@@ -59,8 +76,11 @@ vitrapulse/
 ├── README.md
 ├── pyproject.toml            # Package metadata and dependencies
 ├── uv.lock                   # Locked dependency graph
+├── docs/data/                # Mapping rationale and aggregate data evidence
 ├── src/
-│   └── vitrapulse/           # Reusable production Python package
+│   └── vitrapulse/
+│       └── data/             # Validated targets, splits, signals, and reports
+├── tests/                    # Unit and integration tests
 └── data/                     # Local data; ignored by Git
 ```
 

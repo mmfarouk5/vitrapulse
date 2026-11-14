@@ -1,0 +1,309 @@
+{
+  "clinical_review": {
+    "scope": "Approve the project-defined ISCHEMIA, BBB, OTHER_CD, and NORM-conflict policies before clinical use.",
+    "status": "open"
+  },
+  "dataset_counts": {
+    "excluded_ecg_count": 424,
+    "included_ecg_count": 21375,
+    "included_patient_count": 18610,
+    "norm_conflicts": 417,
+    "raw_ecg_count": 21799,
+    "raw_patient_count": 18869
+  },
+  "exclusions": {
+    "no_positive_diagnostic_label": 424
+  },
+  "ignored_non_diagnostic_code_counts": {
+    "ABQRS": 3327,
+    "AFIB": 1514,
+    "AFLT": 73,
+    "BIGU": 82,
+    "HVOLT": 62,
+    "INVT": 294,
+    "LOWT": 438,
+    "LPR": 340,
+    "LVOLT": 182,
+    "NT_": 423,
+    "PAC": 398,
+    "PACE": 294,
+    "PRC(S)": 10,
+    "PSVT": 24,
+    "PVC": 1143,
+    "QWAVE": 548,
+    "SARRH": 772,
+    "SBRAD": 637,
+    "SR": 16748,
+    "STACH": 826,
+    "STD_": 1009,
+    "STE_": 28,
+    "SVARR": 157,
+    "SVTAC": 27,
+    "TAB_": 35,
+    "TRIGU": 20,
+    "VCLVH": 875
+  },
+  "pairwise_positive_cooccurrence": {
+    "BBB": {
+      "BBB": 2270,
+      "HYP": 336,
+      "ISCHEMIA": 134,
+      "MI": 636,
+      "NORM": 0,
+      "OTHER_CD": 585,
+      "STTC": 97
+    },
+    "HYP": {
+      "BBB": 336,
+      "HYP": 2649,
+      "ISCHEMIA": 1281,
+      "MI": 818,
+      "NORM": 0,
+      "OTHER_CD": 546,
+      "STTC": 260
+    },
+    "ISCHEMIA": {
+      "BBB": 134,
+      "HYP": 1281,
+      "ISCHEMIA": 2467,
+      "MI": 963,
+      "NORM": 0,
+      "OTHER_CD": 510,
+      "STTC": 131
+    },
+    "MI": {
+      "BBB": 636,
+      "HYP": 818,
+      "ISCHEMIA": 963,
+      "MI": 5469,
+      "NORM": 0,
+      "OTHER_CD": 1411,
+      "STTC": 366
+    },
+    "NORM": {
+      "BBB": 0,
+      "HYP": 0,
+      "ISCHEMIA": 0,
+      "MI": 0,
+      "NORM": 9097,
+      "OTHER_CD": 0,
+      "STTC": 0
+    },
+    "OTHER_CD": {
+      "BBB": 585,
+      "HYP": 546,
+      "ISCHEMIA": 510,
+      "MI": 1411,
+      "NORM": 0,
+      "OTHER_CD": 3213,
+      "STTC": 333
+    },
+    "STTC": {
+      "BBB": 97,
+      "HYP": 260,
+      "ISCHEMIA": 131,
+      "MI": 366,
+      "NORM": 0,
+      "OTHER_CD": 333,
+      "STTC": 2772
+    }
+  },
+  "patient_split_overlap_count": 0,
+  "provenance": {
+    "canonical_source": "https://physionet.org/content/ptb-xl/1.0.3/",
+    "dataset": "PTB-XL",
+    "dataset_version": "1.0.3",
+    "doi": "10.13026/kfzx-aw45",
+    "download_mirror": "https://www.kaggle.com/datasets/prinintya/ptbxl-103",
+    "license": "CC BY 4.0",
+    "mapping_sha256": "dc6c08c60d04ce6252c4438c50d17c9d90c6841453f90da1be75998d3a6336db",
+    "mapping_version": "vp-7label-v1",
+    "verified_upstream_files": {
+      "LICENSE.txt": "9a78e7f22742dde9f66ae235ec793ba2212019dc4d0ced75c4da09ced0b35fb2",
+      "ptbxl_database.csv": "7600de9c1b27d181d850b3c6038a35d7c3ddb6bb33b702e3a20252a6859d216b",
+      "ptbxl_v103_changelog.txt": "1874df343c4ceb706151fbb55bd60bd2954fba4372a445341343939524b2c34c",
+      "scp_statements.csv": "ad05b0b1fcae83bb1230755ad9cfc7c96f303feddc08a4a9ad5bdc9ca63bac8f"
+    }
+  },
+  "quality_metadata_flag_counts": {
+    "baseline_drift": 1578,
+    "burst_noise": 579,
+    "electrodes_problems": 28,
+    "pacemaker": 13,
+    "static_noise": 3206
+  },
+  "schema_version": "1.0",
+  "split_reports": {
+    "test": {
+      "excluded_ecg_count": 41,
+      "included_ecg_count": 2157,
+      "included_patient_count": 1876,
+      "label_support": {
+        "BBB": {
+          "known": 2157,
+          "positive": 228,
+          "prevalence": 0.10570236
+        },
+        "HYP": {
+          "known": 2157,
+          "positive": 262,
+          "prevalence": 0.121465
+        },
+        "ISCHEMIA": {
+          "known": 2157,
+          "positive": 248,
+          "prevalence": 0.1149745
+        },
+        "MI": {
+          "known": 2157,
+          "positive": 550,
+          "prevalence": 0.25498377
+        },
+        "NORM": {
+          "known": 2110,
+          "positive": 916,
+          "prevalence": 0.43412322
+        },
+        "OTHER_CD": {
+          "known": 2157,
+          "positive": 326,
+          "prevalence": 0.15113584
+        },
+        "STTC": {
+          "known": 2135,
+          "positive": 269,
+          "prevalence": 0.12599532
+        }
+      },
+      "norm_conflicts": 47,
+      "patient_count": 1904,
+      "raw_ecg_count": 2198
+    },
+    "train": {
+      "excluded_ecg_count": 345,
+      "included_ecg_count": 17073,
+      "included_patient_count": 14818,
+      "label_support": {
+        "BBB": {
+          "known": 17073,
+          "positive": 1815,
+          "prevalence": 0.10630821
+        },
+        "HYP": {
+          "known": 17073,
+          "positive": 2119,
+          "prevalence": 0.1241141
+        },
+        "ISCHEMIA": {
+          "known": 17073,
+          "positive": 1969,
+          "prevalence": 0.1153283
+        },
+        "MI": {
+          "known": 17073,
+          "positive": 4379,
+          "prevalence": 0.25648685
+        },
+        "NORM": {
+          "known": 16740,
+          "positive": 7263,
+          "prevalence": 0.43387097
+        },
+        "OTHER_CD": {
+          "known": 17073,
+          "positive": 2564,
+          "prevalence": 0.15017864
+        },
+        "STTC": {
+          "known": 16947,
+          "positive": 2226,
+          "prevalence": 0.13135068
+        }
+      },
+      "norm_conflicts": 333,
+      "patient_count": 15023,
+      "raw_ecg_count": 17418
+    },
+    "validation": {
+      "excluded_ecg_count": 38,
+      "included_ecg_count": 2145,
+      "included_patient_count": 1916,
+      "label_support": {
+        "BBB": {
+          "known": 2145,
+          "positive": 227,
+          "prevalence": 0.10582751
+        },
+        "HYP": {
+          "known": 2145,
+          "positive": 268,
+          "prevalence": 0.12494172
+        },
+        "ISCHEMIA": {
+          "known": 2145,
+          "positive": 250,
+          "prevalence": 0.11655012
+        },
+        "MI": {
+          "known": 2145,
+          "positive": 540,
+          "prevalence": 0.25174825
+        },
+        "NORM": {
+          "known": 2108,
+          "positive": 918,
+          "prevalence": 0.43548387
+        },
+        "OTHER_CD": {
+          "known": 2145,
+          "positive": 323,
+          "prevalence": 0.15058275
+        },
+        "STTC": {
+          "known": 2132,
+          "positive": 277,
+          "prevalence": 0.12992495
+        }
+      },
+      "norm_conflicts": 37,
+      "patient_count": 1942,
+      "raw_ecg_count": 2183
+    }
+  },
+  "support_assessment": {
+    "labels_below_threshold": [],
+    "reporting_threshold": "fewer than 100 observed positives in any split; this is an evidence flag, not a weighting or resampling decision",
+    "train_labels_rarest_first": [
+      "BBB",
+      "ISCHEMIA",
+      "HYP",
+      "STTC",
+      "OTHER_CD",
+      "MI",
+      "NORM"
+    ]
+  },
+  "target_contract": {
+    "empty_target_rule": "exclude from the seven-label dataset",
+    "label_order": [
+      "NORM",
+      "MI",
+      "ISCHEMIA",
+      "STTC",
+      "BBB",
+      "OTHER_CD",
+      "HYP"
+    ],
+    "non_diagnostic_rule": "recognized form/rhythm codes are ignored",
+    "norm_conflict_rule": "preserve abnormal positives and mask NORM when they co-occur",
+    "positive_likelihood_rule": "likelihood > 0",
+    "unknown_code_rule": "fail closed",
+    "unknown_likelihood_rule": "likelihood == 0 masks the affected target unless another positive code supports it"
+  },
+  "target_matrix_sha256": "c6d3870fbd7703299fe056e6d0bd1eef5c32d3446907948f69c1b317c5407f5e",
+  "zero_likelihood_diagnostic_code_counts": {
+    "DIG": 4,
+    "LNGQT": 1,
+    "NST_": 208
+  }
+}

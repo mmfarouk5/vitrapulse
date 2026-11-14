@@ -3,10 +3,14 @@ name = "vitrapulse"
 version = "0.1.0"
 
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "numpy>=2.5.4",
+    "wfdb>=4.3.1",
+]
 
 [project.scripts]
 vitrapulse = "vitrapulse:main"
+vitrapulse-data = "vitrapulse.data.cli:main"
 
 [build-system]
 requires = ["uv_build>=0.10.9,<0.11.0"]
