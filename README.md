@@ -103,11 +103,22 @@ only if a specific integration requires one.
 Before opening a pull request, run:
 
 ```bash
+uv run pre-commit run --all-files
 uv sync --locked
 uv run ruff check .
 uv run pytest
 uv build
 ```
+
+Install the Git hook once after cloning the repository:
+
+```bash
+uv run pre-commit install
+```
+
+Pre-commit checks file integrity and common security mistakes, then applies
+Ruff lint fixes and formatting to Python files. If a hook changes a file,
+review and stage the change before committing again.
 
 For documentation-only changes, note when runtime tests are not applicable.
 Never report a model metric, latency result, or deployment status without the
