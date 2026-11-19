@@ -1,0 +1,14 @@
+[project]
+name = "vitrapulse"
+version = "0.1.0"
+description = "An AI-Powered Remote Cardiac Monitoring Platform"
+
+requires-python = ">=3.13"
+dependencies = []
+
+[project.scripts]
+vitrapulse = "vitrapulse:main"
+
+[build-system]
+requires = ["uv_build>=0.10.9,<0.11.0"]
+build-backend = "uv_build"
