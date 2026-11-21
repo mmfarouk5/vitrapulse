@@ -59,11 +59,13 @@ with tempfile.TemporaryDirectory(prefix="vitrapulse-") as work:
     run([sys.executable, "-m", "pip", "install", "--disable-pip-version-check", "uv==0.10.9"], root)
     uv = [sys.executable, "-m", "uv"]
     version = (root / ".python-version").read_text().strip()
-    run(uv + ["python", "install", "--no-bin", version], root)
-    managed_dir = pathlib.Path(capture(uv + ["python", "dir"], root)).resolve()
-    python = pathlib.Path(capture(uv + [
-        "python", "find", "--no-project", "--system", "--managed-python", version,
-    ], root)).resolve(strict=True)
+    managed_dir = (root / "python").resolve()
+    run(uv + ["python", "install", "--install-dir", str(managed_dir), "--no-bin", version], root)
+    # The minor-version alias and the patch-version directory can point at the same executable.
+    candidates = {path.resolve(strict=True) for path in managed_dir.glob("*/bin/python3")}
+    if len(candidates) != 1:
+        raise RuntimeError(f"Expected one Python executable in the job's install directory, found {len(candidates)}")
+    python = candidates.pop()
     if not python.is_relative_to(managed_dir):
         raise RuntimeError("Kaggle job requires an interpreter installed by uv")
 
@@ -71,6 +73,7 @@ with tempfile.TemporaryDirectory(prefix="vitrapulse-") as work:
     groups = ["--group", "training"] if stage != "preprocess" else []
     venv = root / ".venv"
     bin_dir = venv / "bin"
+    os.environ["UV_PYTHON_INSTALL_DIR"] = str(managed_dir)
     os.environ["UV_PROJECT_ENVIRONMENT"] = str(venv)
     run(uv + ["sync", "--python", str(python), "--locked", "--no-dev", *groups], root)
     venv_python = str(bin_dir / "python")

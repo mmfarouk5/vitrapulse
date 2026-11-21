@@ -117,7 +117,9 @@ def test_stage_kernel_is_private_and_does_not_submit(tmp_path: Path) -> None:
     assert metadata["enable_gpu"] is False
     assert metadata["dataset_sources"] == ["prinintya/ptbxl-103"]
     entry = (tmp_path / "entry.py").read_text()
-    assert '"python", "find", "--no-project", "--system", "--managed-python"' in entry
+    assert '["python", "install", "--install-dir", str(managed_dir),' in entry
+    assert 'managed_dir.glob("*/bin/python3")' in entry
+    assert '"python", "find"' not in entry
     assert '["sync", "--python", str(python),' in entry
     assert "base.resolve() != python" in entry
     assert 'run([str(bin_dir / "vitrapulse-cache"),' in entry
