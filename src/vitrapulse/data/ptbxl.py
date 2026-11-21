@@ -198,14 +198,16 @@ def _read_entries(
     return [entries[ecg_id] for ecg_id in sorted(entries)]
 
 
-def import_ptbxl(data_dir: Path, manifest_path: Path) -> ImportResult:
+def import_ptbxl(
+    data_dir: Path, manifest_path: Path, *, checksum_index: Path | None = None
+) -> ImportResult:
     """Verify the pinned release and atomically publish its manifest."""
     root = data_dir.resolve()
     manifest_path = manifest_path.resolve()
     if manifest_path.is_relative_to(root):
         raise PtbxlImportError("The manifest must be outside the raw dataset directory")
 
-    index = (root / "SHA256SUMS.txt").read_bytes()
+    index = (checksum_index or root / "SHA256SUMS.txt").read_bytes()
     if sha256(index).hexdigest() != _RELEASE_CHECKSUM:
         raise PtbxlImportError(f"Expected the PTB-XL {DATASET_VERSION} checksum index")
     checksums = {

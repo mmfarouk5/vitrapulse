@@ -8,9 +8,9 @@ Install uv, then run from the repository root.
 
 ```bash
 uv python install
-uv sync --locked
-uv run vitrapulse --version
-uv run pytest
+uv sync --locked --group training --group kaggle
+uv run --locked --no-sync vitrapulse --version
+uv run --locked --no-sync pytest
 ```
 
 The command prints `0.1.0` and the tests run without ECG data, credentials, or model weights. Keep project and tool settings in `pyproject.toml` and update it with `uv.lock` when dependencies change. Keep secrets, local environments, waveforms, and generated model artifacts outside Git. Use notebooks for exploration and put reusable Python code in `src/vitrapulse/`.
@@ -18,11 +18,11 @@ The command prints `0.1.0` and the tests run without ECG data, credentials, or m
 ## Run the pull request checks
 
 ```bash
-uv run --locked ruff check .
-uv run --locked ruff format --check .
-uv run --locked mypy
-uv run --locked pytest -m 'not integration'
-uv run --locked pytest -m integration
+uv run --locked --no-sync ruff check .
+uv run --locked --no-sync ruff format --check .
+uv run --locked --no-sync mypy
+uv run --locked --no-sync pytest -m 'not integration'
+uv run --locked --no-sync pytest -m integration
 ```
 
 Each command should exit successfully. The tests cover the installed command and the fixed model fixture for empty, single-recording, and multi-recording batches. To enable local commit hooks, run `uv run pre-commit install`.
@@ -78,6 +78,38 @@ The build prints `preprocessing_manifest_sha256` after it verifies both waveform
 The versioned variants reference the original WFDB pairs and compute samples on demand. Use `vitrapulse.data.preprocessing.load_preprocessing` to select ECG IDs by split and variant, read lead-by-sample arrays in mV, and apply the stored per-rate, per-variant training normalization. The dataset exposes targets, known-label masks and the preprocessing manifest hash for run provenance. The comparison reports physical and normalized summaries on training and validation. Test fold data is used only for quality and cohort accounting here.
 
 The [VP-07 review notes](docs/decisions/vp-07-ecg-preprocessing.md) record the candidate filter, quality settings and approval owners. Flagged records remain eligible under the current quality policy.
+
+## Prepare data on Kaggle
+
+Install the locked tools with `uv sync --locked --group kaggle`. Store Kaggle API credentials in the CLI's account configuration or inject `KAGGLE_API_TOKEN` from a secret manager. Use a private kernel and a fresh slug for each experiment. The submission bundles only the committed Python source, package metadata, Python version, and lockfile.
+
+```bash
+uv run --locked --group kaggle vitrapulse-kaggle auth
+uv run --locked --group kaggle vitrapulse-kaggle stage preprocess \
+  --kernel "$vp_kaggle_owner/vp-data-v1" --directory artifacts/kaggle/preprocess
+```
+
+The first command verifies authentication using a read-only request. The second writes the private Python script and metadata locally. When ready to execute preprocessing, change `stage` to `submit`. The job mounts `prinintya/ptbxl-103`, validates source checksums against the pinned PhysioNet release, and materializes immutable arrays under `data/processed/`. Default output is raw 100 Hz; use `--rate` and `--variant` to cache a paired experiment. Use `gpu-check` in a separate private kernel to verify CUDA visibility without loading ECG data or fitting weights.
+
+```bash
+uv run --locked --group kaggle vitrapulse-kaggle status "$vp_kaggle_owner/vp-data-v1/1"
+uv run --locked --group kaggle vitrapulse-kaggle logs "$vp_kaggle_owner/vp-data-v1/1" --follow
+uv run --locked --group kaggle vitrapulse-kaggle download "$vp_kaggle_owner/vp-data-v1/1" \
+  --directory data/processed/kaggle/vp-data-v1/1
+```
+
+Pin the returned Kaggle script version and the SHA-256 of `cache.json`. Each waveform array is stored in mV with a checksum. The manifest carries training-only normalization, the two patient-disjoint development cohorts, and checksums for the separate test files. A run opens only the train and validation data.
+
+## Start a baseline after VP-02 approval
+
+```bash
+uv run --locked --group training vitrapulse-train --start-training \
+  --cache "$vp_cache" --output artifacts/runs --commit "$(git rev-parse HEAD)" \
+  --label-approval "$vp_label_approval" \
+  --tracking-uri "sqlite:///$PWD/artifacts/mlflow.db"
+```
+
+The command reports the MLflow run ID and writes its checkpoint, provenance, and validation loss. Set `--device cuda` where CUDA is available. For Kaggle, use `vitrapulse-kaggle submit train --start-training` with a new private kernel, the preprocessing kernel as `--source`, its `--cache-sha256`, and `--label-approval`. Use the status, logs, and download commands with the returned training kernel version to retrieve the checkpoint and MLflow records.
 
 ## Contribute
 
