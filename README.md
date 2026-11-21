@@ -121,7 +121,7 @@ uv run --locked --group training vitrapulse-evaluate compare \
   --quality-policy "$vp_quality_policy" --output artifacts/selection
 ```
 
-The comparison aligns ECGs across candidates, splits validation by patient, and reports masked metrics. The quality policy JSON records `macro_auroc_floor`, `comparator_run_id`, and an ML/platform `approval` reference. A passing selection saves the development report and a fingerprinted `frozen.json` with seven thresholds. To generate the validation prediction artifact on Kaggle, use `vitrapulse-kaggle submit evaluate --run-evaluation` with the cache kernel, cache digest, training kernel as `--run-source`, and its exact `--run-sha256`.
+The comparison aligns ECGs across candidates, splits validation by patient, and reports masked metrics. The quality policy JSON records `macro_auroc_floor`, `comparator_run_id`, and an ML/platform `approval` reference. A passing selection saves the development report and a fingerprinted `frozen.json` with seven thresholds. To generate the validation prediction artifact on Kaggle, use `vitrapulse-kaggle submit evaluate --run-evaluation` with the cache kernel, cache digest, and training kernel as `--run-source`. Pass the SHA-256 of `runs/<run_id>/run.json` as `--run-sha256`. The job writes `validation-predictions.npz` for fold 9.
 
 ## Export and verify a serving package
 
