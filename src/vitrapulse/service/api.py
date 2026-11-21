@@ -3,7 +3,7 @@
 import json
 from collections.abc import Callable
 from importlib.resources import files
-from typing import Annotated
+from typing import TYPE_CHECKING, Annotated, Literal
 from uuid import UUID, uuid4
 
 import jwt
@@ -28,12 +28,16 @@ from vitrapulse.service.reviews import Reviews, SignInput
 from vitrapulse.service.storage import Row
 from vitrapulse.serving import RATE
 
+if TYPE_CHECKING:
+    from vitrapulse.service.explanations import Explanations
+
 
 def create_app(
     intake: Intake,
     authorize: Callable[[str], Actor],
     *,
     origin: str,
+    explanations: "Explanations | None" = None,
 ) -> FastAPI:
     app = FastAPI(title="VitraPulse", docs_url=None, redoc_url=None, openapi_url=None)
     reviews = Reviews(intake.db)
@@ -194,7 +198,21 @@ def create_app(
     def review(
         recording_id: UUID, actor: Annotated[Actor, Depends(current_actor)]
     ) -> Row:
-        return reviews.context(actor, recording_id)
+        return {
+            **reviews.context(actor, recording_id),
+            "explanations_available": explanations is not None,
+        }
+
+    @app.get("/reviews/{recording_id}/explanation")
+    def explanation(
+        recording_id: UUID,
+        actor: Annotated[Actor, Depends(current_actor)],
+        target: Literal["NORM", "MI", "ISCHEMIA", "STTC", "BBB", "OTHER_CD", "HYP"],
+        method: Literal["grad-cam", "integrated-gradients"],
+    ) -> Row:
+        if explanations is None:
+            raise Missing
+        return explanations.get(actor, recording_id, target, method)
 
     @app.post("/reviews/{recording_id}/sign", status_code=201)
     def sign(

@@ -45,6 +45,13 @@ class Database:
         with self.transaction() as conn:
             conn.execute("SELECT pg_advisory_xact_lock(593745622)")
             conn.execute(sql, prepare=False)
+            if not identity:
+                extension = (
+                    files("vitrapulse.service")
+                    .joinpath("explanation.sql")
+                    .read_text(encoding="utf-8")
+                )
+                conn.execute(extension, prepare=False)
 
 
 class Waveforms(Protocol):
