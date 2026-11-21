@@ -137,3 +137,12 @@ poetry.toml
 pyrightconfig.json
 
 data/
+.env.*
+!.env.example
+models/
+artifacts/
+*.ckpt
+*.onnx
+*.pt
+*.pth
+*.safetensors
