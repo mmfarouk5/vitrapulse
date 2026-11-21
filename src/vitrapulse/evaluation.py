@@ -17,6 +17,7 @@ from vitrapulse.data.cache import Cache, load_cache
 from vitrapulse.data.ptbxl import sha256_file
 from vitrapulse.data.targets import Split
 from vitrapulse.labels.mapping import LABEL_ORDER
+from vitrapulse.serving import load_package, score_logits
 from vitrapulse.training import ModelInputs, load_checkpoint, training_data
 
 type Scores = NDArray[np.float64]
@@ -184,7 +185,10 @@ def predict(
     with torch.inference_mode():
         loader = DataLoader(ModelInputs(cohort, cache.normalization), batch_size=64)
         scores = np.concatenate(
-            [torch.sigmoid(model(waves)).numpy() for waves, _, _ in loader]
+            [
+                score_logits(model(waves).numpy().astype(np.float64))
+                for waves, _, _ in loader
+            ]
         )
     return Predictions(
         scores.astype(np.float64),
@@ -391,8 +395,6 @@ def main() -> None:
         raise ValueError(
             "Final evaluation requires the matching frozen model and thresholds"
         )
-    from vitrapulse.serving import load_package
-
     package = load_package(args.package, args.package_sha256)
     if (
         package.frozen_sha256 != sha256_file(args.frozen)

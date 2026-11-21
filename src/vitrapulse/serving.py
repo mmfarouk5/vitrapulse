@@ -6,7 +6,6 @@ from pathlib import Path
 from typing import cast
 
 import numpy as np
-import onnxruntime  # type: ignore[import-untyped]
 from numpy.typing import NDArray
 
 from vitrapulse.data.preprocessing import PREPROCESSING_VERSION, VARIANTS, Variant
@@ -119,6 +118,8 @@ def score_logits(logits: NDArray[np.float64]) -> NDArray[np.float64]:
 
 class OnnxScorer:
     def __init__(self, package: Package) -> None:
+        import onnxruntime  # type: ignore[import-untyped]
+
         self.package = package
         self.session = onnxruntime.InferenceSession(
             str(package.directory / "model.onnx"), providers=["CPUExecutionProvider"]
