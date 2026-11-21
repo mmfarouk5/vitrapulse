@@ -110,6 +110,7 @@ def test_stage_kernel_is_private_and_does_not_submit(tmp_path: Path) -> None:
             Path.cwd(), tmp_path, kernel="owner/vp-data-v1", stage="preprocess"
         )
     archive_args = source.call_args.args[0]
+    assert archive_args[:3] == ["git", "archive", "--format=tar.gz"]
     assert archive_args[-4:] == ["src", "pyproject.toml", "uv.lock", ".python-version"]
     metadata = json.loads((tmp_path / "kernel-metadata.json").read_text())
     assert metadata["is_private"] is True
@@ -137,3 +138,48 @@ def test_kaggle_requires_an_explicit_launch_flag(
     with patch("vitrapulse.kaggle.cli") as cli, pytest.raises(SystemExit, match="2"):
         kaggle_main()
     cli.assert_not_called()
+
+
+def test_mlflow_records_failed_run_without_fitting(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import mlflow
+
+    from vitrapulse.data.cache import Cache
+    from vitrapulse.training import TrainingSettings, train
+
+    monkeypatch.chdir(tmp_path)
+    fit = Normalization((0.0,) * 12, (1.0,) * 12, (1.0,) * 12)
+    cache = Cache(
+        tmp_path / "cache", 100, "raw", fit, "a" * 64, "b" * 64, "c" * 64, "d" * 64, {}
+    )
+    lock = tmp_path / "uv.lock"
+    lock.write_text("fixture lock")
+    output = tmp_path / "artifacts" / "runs"
+    tracking = f"sqlite:///{output.parent / 'mlflow.db'}"
+    previous = mlflow.get_tracking_uri()
+    try:
+        with (
+            patch(
+                "vitrapulse.training.training_data",
+                side_effect=ValueError("simulated rejected data"),
+            ),
+            pytest.raises(ValueError, match="simulated rejected data"),
+        ):
+            train(
+                cache,
+                output,
+                TrainingSettings(device="cpu"),
+                commit="a" * 40,
+                lock=lock,
+                label_approval="synthetic test",
+                tracking_uri=tracking,
+            )
+        client = mlflow.MlflowClient(tracking_uri=tracking)
+        experiment = client.get_experiment_by_name("vitrapulse-ecg")
+        assert experiment is not None
+        [run] = client.search_runs([experiment.experiment_id])
+        assert run.info.status == "FAILED"
+        assert run.data.params["cache_sha256"] == cache.manifest_sha256
+    finally:
+        mlflow.set_tracking_uri(previous)

@@ -1,6 +1,6 @@
 # VitraPulse
 
-VitraPulse is a Python project for clinician review of 12-lead ECG recordings. The package setup includes an installed command and deterministic test fixtures for future API tests.
+VitraPulse is a Python project for clinician review of 12-lead ECG recordings. The package includes PTB-XL preparation, tracked research commands, immutable model export, and clinician-reviewed ECG delivery.
 
 ## Set up a checkout
 
@@ -8,7 +8,7 @@ Install uv, then run from the repository root.
 
 ```bash
 uv python install
-uv sync --locked --group training --group kaggle
+uv sync --locked --group training --group kaggle --group export --group service
 uv run --locked --no-sync vitrapulse --version
 uv run --locked --no-sync pytest
 ```
@@ -122,6 +122,83 @@ uv run --locked --group training vitrapulse-evaluate compare \
 ```
 
 The comparison aligns ECGs across candidates, splits validation by patient, and reports masked metrics. The quality policy JSON records `macro_auroc_floor`, `comparator_run_id`, and an ML/platform `approval` reference. A passing selection saves the development report and a fingerprinted `frozen.json` with seven thresholds. To generate the validation prediction artifact on Kaggle, use `vitrapulse-kaggle submit evaluate --run-evaluation` with the cache kernel, cache digest, and training kernel as `--run-source`. Pass the SHA-256 of `runs/<run_id>/run.json` as `--run-sha256`. The job writes `validation-predictions.npz` for fold 9.
+
+## Export and verify a serving package
+
+```bash
+uv run --locked --group training --group export vitrapulse-export \
+  --cache "$vp_cache" --run "$vp_run" --frozen artifacts/selection/frozen.json \
+  --policy "$vp_parity_policy" --workload "$vp_parity_workload" \
+  --version "$vp_version" --output artifacts/packages/"$vp_version"
+```
+
+The policy JSON records the approved `score_atol`, sorted `batch_sizes` including 1, and `approval` reference. The workload is a NumPy array of original 100 Hz mV traces with shape `(N, 12, 1000)`. The command prints the immutable package digest, saves parity evidence, and rejects a score outside tolerance or any flag mismatch. Keep the workload outside fold 10.
+
+When final evaluation is authorized, supply the exact package and frozen selection. Expect a versioned `final.json` report with per-class counts and metrics.
+
+```bash
+uv run --locked --group training --group export vitrapulse-evaluate final \
+  --run-final-evaluation --cache "$vp_cache" --run "$vp_run" \
+  --frozen artifacts/selection/frozen.json --package artifacts/packages/"$vp_version" \
+  --package-sha256 "$vp_package_sha256" --output artifacts/final
+```
+
+## Run the clinical service and synthetic workflow
+
+The API accepts original mV traces at 100 Hz and returns a recording ID, job ID, and status URL after the object version and job are durable. Patients can open `/patient/recordings/{id}` immediately and see signed findings after review. Clinicians use `/clinician/review` to view the pending queue, inspect the original trace and assigned model result, and sign or amend a report.
+
+```bash
+uv sync --locked
+VP_TEST_DATABASE_DSN="$vp_disposable_test_dsn" \
+  uv run --locked pytest -q tests/integration/test_workflow.py
+uv run --locked vitrapulse-service --help
+```
+
+Use a disposable PostgreSQL database named `vp_test_*`. The tests exercise concurrent idempotency, upload and queue recovery, signed-only disclosure, hospital outages and amendments using synthetic data and fake external services. The [staging and recovery runbook](deploy/runbook.md) lists service configuration and container commands.
+
+```mermaid
+flowchart LR
+    Intake[FastAPI intake] --> S3[(Private waveform versions)]
+    Intake --> DB[(PostgreSQL recordings and outbox)]
+    DB --> Queue[Inference queue]
+    Queue --> Worker[ONNX worker]
+    S3 --> Worker
+    Worker --> DB
+    DB --> Review[Clinician review]
+    Review --> DB
+    DB --> Patient[Patient status and signed report]
+    DB --> Delivery[FHIR delivery]
+    Identity[(Restricted identity database)] --> Delivery
+    Delivery --> Hospital[Hospital EHR]
+```
+
+## Monitor and rehearse in staging
+
+```bash
+uv run --locked vitrapulse-monitor observed --since "$vp_window_start" \
+  --package-sha256 "$vp_package_sha256" --output artifacts/observed
+uv run --locked vitrapulse-monitor drift --reference "$vp_drift_reference" \
+  --observed artifacts/observed/observed.json --min-count "$vp_min_count" \
+  --limit "$vp_drift_limit" --output artifacts/drift
+uv run --locked vitrapulse-monitor signed --since "$vp_window_start" \
+  --output artifacts/signed-metrics
+```
+
+These commands write restricted, versioned JSON describing site/device inputs, drift status and performance on signed findings joined to their prediction version. The drift reference JSON pins `package_sha256` and `version` and supplies baseline values and histogram edges per group and metric. Use `sample-reviews` to generate review samples, and `snapshot` with a version and approval reference to retain corrected labels. A drift result of `investigate` goes to the operations investigation workflow.
+
+```bash
+uv run --locked vitrapulse-ops capacity --url "$vp_staging_url" \
+  --workload "$vp_synthetic_workload" --concurrency "$vp_concurrency" \
+  --hardware "$vp_hardware" --cost-per-hour "$vp_cost_per_hour" --output artifacts/capacity
+uv run --locked vitrapulse-ops restore --backup "$vp_pg_dump" \
+  --recording "$vp_recording" --waveform-sha256 "$vp_waveform_sha256" \
+  --output artifacts/recovery
+uv run --locked vitrapulse-release plan --active "$vp_active_release" \
+  --previous "$vp_previous_release" --approval "$vp_release_approval" \
+  --trigger "$vp_rollback_trigger" --evidence "$vp_staging_evidence" --output artifacts/rollout
+```
+
+Capacity reports include separate intake and saved-result percentiles, workload digest and estimated cost. Restore checks an isolated `vp_restore_*` database and the original object version. Release plans take JSON containing a digest-pinned `image` and `package_sha256` for each release, then write paired active and rollback settings. `vitrapulse-release shadow` runs both verified packages on an authorized copied waveform array and saves aggregate disagreements.
 
 ## Contribute
 

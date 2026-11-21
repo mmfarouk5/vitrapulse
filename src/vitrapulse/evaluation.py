@@ -17,6 +17,7 @@ from vitrapulse.data.cache import Cache, load_cache
 from vitrapulse.data.ptbxl import sha256_file
 from vitrapulse.data.targets import Split
 from vitrapulse.labels.mapping import LABEL_ORDER
+from vitrapulse.serving import load_package, score_logits
 from vitrapulse.training import ModelInputs, load_checkpoint, training_data
 
 type Scores = NDArray[np.float64]
@@ -184,7 +185,10 @@ def predict(
     with torch.inference_mode():
         loader = DataLoader(ModelInputs(cohort, cache.normalization), batch_size=64)
         scores = np.concatenate(
-            [torch.sigmoid(model(waves)).numpy() for waves, _, _ in loader]
+            [
+                score_logits(model(waves).numpy().astype(np.float64))
+                for waves, _, _ in loader
+            ]
         )
     return Predictions(
         scores.astype(np.float64),
@@ -350,6 +354,8 @@ def main() -> None:
         command.add_argument("--output", type=Path, required=True)
         if name == "final":
             command.add_argument("--frozen", type=Path, required=True)
+            command.add_argument("--package", type=Path, required=True)
+            command.add_argument("--package-sha256", required=True)
             command.add_argument(
                 "--run-final-evaluation", action="store_true", required=True
             )
@@ -389,6 +395,14 @@ def main() -> None:
         raise ValueError(
             "Final evaluation requires the matching frozen model and thresholds"
         )
+    package = load_package(args.package, args.package_sha256)
+    if (
+        package.frozen_sha256 != sha256_file(args.frozen)
+        or package.thresholds != thresholds
+    ):
+        raise ValueError(
+            "Final evaluation requires the matching frozen serving package"
+        )
     predictions, provenance = predict(cache, args.run, "test")
     publish_artifact(
         args.output,
@@ -397,6 +411,7 @@ def main() -> None:
                 {
                     **provenance,
                     "frozen_sha256": sha256_file(args.frozen),
+                    "package_sha256": package.digest,
                     "metrics": calculate_metrics(predictions, thresholds),
                 }
             )

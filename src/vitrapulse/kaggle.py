@@ -141,6 +141,7 @@ def stage_kernel(
         [
             "git",
             "archive",
+            "--format=tar.gz",
             commit,
             "src",
             "pyproject.toml",

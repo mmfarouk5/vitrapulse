@@ -1,0 +1,56 @@
+x-runtime: &runtime
+  image: "${VP_IMAGE_REF:?Set the reviewed image digest}"
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  tmpfs: [/tmp]
+  environment:
+    VP_PACKAGE_SHA256: "${VP_PACKAGE_SHA256:?Set the verified package digest}"
+    VP_PACKAGE_DIR: /packages
+  volumes:
+    - "${VP_PACKAGE_HOST_DIR:?Set the package directory}:/packages:ro"
+
+services:
+  api:
+    <<: *runtime
+    command: [api]
+    env_file: ["${VP_API_ENV:?Set the API secret file path}"]
+    ports:
+      - "127.0.0.1:${VP_API_PORT:-8000}:8000"
+
+  worker:
+    <<: *runtime
+    command: [worker, --heartbeat-file, /tmp/vp-worker-ready]
+    env_file: ["${VP_WORKER_ENV:?Set the worker secret file path}"]
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import pathlib,time; p=pathlib.Path('/tmp/vp-worker-ready'); assert p.exists() and time.time()-p.stat().st_mtime<80"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  publisher:
+    <<: *runtime
+    command: [publisher]
+    env_file: ["${VP_PUBLISHER_ENV:?Set the publisher secret file path}"]
+    healthcheck:
+      disable: true
+
+  delivery:
+    <<: *runtime
+    command: [delivery]
+    profiles: [hospital-delivery]
+    env_file: ["${VP_DELIVERY_ENV:?Set the delivery secret file path}"]
+    environment:
+      VP_PACKAGE_SHA256: "${VP_PACKAGE_SHA256:?Set the verified package digest}"
+      VP_PACKAGE_DIR: /packages
+      VP_FHIR_PROFILE_FILE: /run/secrets/vp-fhir-profile.json
+    volumes:
+      - "${VP_PACKAGE_HOST_DIR:?Set the package directory}:/packages:ro"
+      - "${VP_FHIR_PROFILE_HOST:-/dev/null}:/run/secrets/vp-fhir-profile.json:ro"
+    healthcheck:
+      disable: true
