@@ -212,7 +212,7 @@ def test_preprocessing_preserves_pairs_and_fits_on_training_only(
     build_targets(root, manifest, target_dir)
     output = tmp_path / "preprocessing"
     digest = build_preprocessing(root, manifest, target_dir, output)
-    assert build_preprocessing(root, manifest, target_dir, output) == digest
+    assert build_preprocessing(root, manifest, target_dir, output, workers=2) == digest
     dataset = load_preprocessing(root, manifest, target_dir, output)
     assert dataset.manifest_sha256 == digest
     assert dataset.eligible_ids("train", "raw") == [1, 2]

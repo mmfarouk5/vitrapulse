@@ -19,6 +19,7 @@ from vitrapulse.data.cache import Cache, CachedSplit, load_cache
 from vitrapulse.data.ptbxl import sha256_file
 from vitrapulse.data.signals import Normalization
 from vitrapulse.labels.mapping import LABEL_ORDER, MAPPING_VERSION
+from vitrapulse.logging import Progress, configure_logging, operation
 from vitrapulse.model import EcgCnn, masked_bce
 
 
@@ -71,6 +72,7 @@ def training_data(cache: Cache) -> tuple[CachedSplit, CachedSplit]:
     return train, validation
 
 
+@operation("training.fit")
 def train(
     cache: Cache,
     output: Path,
@@ -137,16 +139,19 @@ def train(
         )
         model = EcgCnn().to(device)
         optimizer = torch.optim.Adam(model.parameters(), lr=settings.learning_rate)
+        batches_per_epoch = len(loader)
+        batches = Progress("training.batch", settings.epochs * batches_per_epoch)
+        epochs = Progress("training.epoch", settings.epochs, interval_seconds=0)
         for epoch in range(settings.epochs):
             model.train()
-            for waves, targets, mask in loader:
+            for batch, (waves, targets, mask) in enumerate(loader, start=1):
                 mask = mask.to(device)
-                if not mask.any():
-                    continue
-                optimizer.zero_grad()
-                loss = masked_bce(model(waves.to(device)), targets.to(device), mask)
-                torch.autograd.backward(loss)
-                optimizer.step()
+                if mask.any():
+                    optimizer.zero_grad()
+                    loss = masked_bce(model(waves.to(device)), targets.to(device), mask)
+                    torch.autograd.backward(loss)
+                    optimizer.step()
+                batches.update(epoch * batches_per_epoch + batch)
             model.eval()
             numerator, denominator = 0.0, 0
             with torch.inference_mode():
@@ -167,6 +172,7 @@ def train(
                 raise ValueError("Validation has no known labels")
             validation_loss = numerator / denominator
             mlflow.log_metric("validation_masked_bce", validation_loss, step=epoch + 1)
+            epochs.update(epoch + 1)
         result = {
             "run_id": run_id,
             "validation_masked_bce": validation_loss,
@@ -217,6 +223,7 @@ def main() -> None:
     parser.add_argument("--comparison", action="store_true")
     parser.add_argument("--start-training", action="store_true", required=True)
     args = parser.parse_args()
+    configure_logging()
     if args.device == "cuda":
         import os
 

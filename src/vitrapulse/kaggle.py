@@ -39,9 +39,6 @@ if hashlib.sha256(ARCHIVE).hexdigest() != CONFIG["source_sha256"]:
 output = pathlib.Path("/kaggle/working")
 inputs = pathlib.Path("/kaggle/input")
 
-def run(args, cwd):
-    subprocess.run(args, cwd=cwd, check=True)
-
 def capture(args, cwd):
     return subprocess.check_output(args, cwd=cwd, text=True).strip()
 
@@ -54,15 +51,16 @@ def matching_file(name, digest):
         raise RuntimeError(f"Expected exactly one input {name} with the requested digest")
     return matches[0]
 
-with tempfile.TemporaryDirectory(prefix="vitrapulse-") as work:
-    root = pathlib.Path(work)
-    with tarfile.open(fileobj=io.BytesIO(ARCHIVE)) as archive:
-        archive.extractall(root, filter="data")
-    run([sys.executable, "-m", "pip", "install", "--disable-pip-version-check", "uv==0.10.9"], root)
+def execute(root, operation):
+    def run(args, cwd, name):
+        with operation(f"kaggle.{name}", package=CONFIG["commit"]):
+            subprocess.run(args, cwd=cwd, check=True)
+
+    run([sys.executable, "-m", "pip", "install", "--disable-pip-version-check", "uv==0.10.9"], root, "install_uv")
     uv = [sys.executable, "-m", "uv"]
     version = (root / ".python-version").read_text().strip()
     managed_dir = (root / "python").resolve()
-    run(uv + ["python", "install", "--install-dir", str(managed_dir), "--no-bin", version], root)
+    run(uv + ["python", "install", "--install-dir", str(managed_dir), "--no-bin", version], root, "install_python")
     # The minor-version alias and the patch-version directory can point at the same executable.
     candidates = {path.resolve(strict=True) for path in managed_dir.glob("*/bin/python3")}
     if len(candidates) != 1:
@@ -77,46 +75,65 @@ with tempfile.TemporaryDirectory(prefix="vitrapulse-") as work:
     bin_dir = venv / "bin"
     os.environ["UV_PYTHON_INSTALL_DIR"] = str(managed_dir)
     os.environ["UV_PROJECT_ENVIRONMENT"] = str(venv)
-    run(uv + ["sync", "--python", str(python), "--locked", "--no-dev", *groups], root)
+    run(uv + ["sync", "--python", str(python), "--locked", "--no-dev", *groups], root, "sync_dependencies")
     venv_python = str(bin_dir / "python")
     base = pathlib.Path(capture([venv_python, "-c", "import sys; print(sys._base_executable)"], root))
     if base.resolve() != python:
         raise RuntimeError("Kaggle virtual environment uses a different Python interpreter")
-    print(f"VitraPulse runtime Python: {python}", flush=True)
-
     os.environ["CUBLAS_WORKSPACE_CONFIG"] = ":4096:8"
     if stage == "gpu-check":
         run([venv_python, "-c",
-            "import torch; assert torch.cuda.is_available(); print(torch.cuda.get_device_name(0))"], root)
+            "import torch; assert torch.cuda.is_available(); print(torch.cuda.get_device_name(0))"], root, "check_cuda")
     elif stage == "preprocess":
-        datasets = list(inputs.rglob("ptbxl_database.csv"))
-        datasets = [p.parent for p in datasets if (p.parent / "records100").is_dir()
-            and (p.parent / "records500").is_dir() and (p.parent / "scp_statements.csv").is_file()]
-        if len(datasets) != 1:
-            raise RuntimeError("Expected one mounted PTB-XL v1.0.3 release")
+        with operation("kaggle.locate_ptbxl", package=CONFIG["commit"]):
+            datasets = []
+            waveform_dirs = {"records100", "records500"}
+            for directory, children, files in os.walk(inputs):
+                if waveform_dirs.issubset(children) and {"ptbxl_database.csv", "scp_statements.csv"}.issubset(files):
+                    datasets.append(pathlib.Path(directory))
+                children[:] = [child for child in children if child not in waveform_dirs]
+            if len(datasets) != 1:
+                raise RuntimeError("Expected one mounted PTB-XL v1.0.3 release")
         raw = datasets[0]
         index = raw / "SHA256SUMS.txt"
         if not index.is_file():
             index = root / "SHA256SUMS.txt"
-            urllib.request.urlretrieve(
-                "https://physionet.org/files/ptb-xl/1.0.3/SHA256SUMS.txt", index,
-            )
+            with operation("kaggle.fetch_checksum_index", package=CONFIG["commit"]):
+                with urllib.request.urlopen(
+                    "https://physionet.org/files/ptb-xl/1.0.3/SHA256SUMS.txt", timeout=30,
+                ) as response:
+                    index.write_bytes(response.read())
         run([str(bin_dir / "vitrapulse-cache"), "--raw", str(raw), "--checksum-index", str(index), "--output",
             str(output / "data/processed/ptbxl-1.0.3"), "--rate", str(CONFIG["rate"]),
-            "--variant", CONFIG["variant"]], root)
+            "--variant", CONFIG["variant"]], root, "build_cache")
     elif stage == "train":
         cache = matching_file("cache.json", CONFIG["cache_sha256"])
         run([str(bin_dir / "vitrapulse-train"), "--start-training", "--cache", str(cache.parent),
             "--output", str(output / "runs"), "--commit", CONFIG["commit"], "--device", "cuda",
             "--label-approval", CONFIG["label_approval"], "--lock", str(root / "uv.lock"), "--tracking-uri",
             f"sqlite:///{output / 'mlflow.db'}", "--epochs", str(CONFIG["epochs"])]
-            + (["--comparison"] if CONFIG["comparison"] else []), output)
+            + (["--comparison"] if CONFIG["comparison"] else []), output, "fit_model")
     else:
         cache = matching_file("cache.json", CONFIG["cache_sha256"])
         run_doc = matching_file("run.json", CONFIG["run_sha256"])
         run([str(bin_dir / "vitrapulse-evaluate"), "predict-validation", "--cache", str(cache.parent),
-            "--run", str(run_doc.parent), "--output", str(output / "validation-predictions.npz")], root)
-(output / "kaggle-run.json").write_text(json.dumps(CONFIG, sort_keys=True) + "\\n")
+            "--run", str(run_doc.parent), "--output", str(output / "validation-predictions.npz")], root, "evaluate_model")
+
+with tempfile.TemporaryDirectory(prefix="vitrapulse-") as work:
+    root = pathlib.Path(work)
+    with tarfile.open(fileobj=io.BytesIO(ARCHIVE)) as archive:
+        archive.extractall(root, filter="data")
+    sys.path.insert(0, str(root / "src"))
+    from vitrapulse.logging import CORRELATION_ENV, configure_logging, operation
+
+    configure_logging()
+    try:
+        with operation(f"kaggle.{CONFIG['stage']}", package=CONFIG["commit"]) as correlation_id:
+            os.environ[CORRELATION_ENV] = str(correlation_id)
+            execute(root, operation)
+            (output / "kaggle-run.json").write_text(json.dumps(CONFIG, sort_keys=True) + "\\n")
+    except subprocess.CalledProcessError as error:
+        raise SystemExit(error.returncode) from None
 """)
 
 

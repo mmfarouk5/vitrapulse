@@ -93,6 +93,8 @@ The first command verifies authentication using a read-only request. The second 
 
 Kaggle preprocessing and training request `NvidiaTeslaT4` by default. Waveform loading and filtering use the worker's CPU. CNN training uses CUDA.
 
+PTB-XL import and quality analysis use up to four CPU processes by default. For local runs, pass `--workers 1` to `vitrapulse-import-ptbxl`, `vitrapulse-build-preprocessing`, or `vitrapulse-cache` to run serially. The two sample rates are verified and analyzed before the requested cache is written.
+
 ```bash
 uv run --locked --group kaggle vitrapulse-kaggle status "$vp_kaggle_owner/vp-data-v1/1"
 uv run --locked --group kaggle vitrapulse-kaggle logs "$vp_kaggle_owner/vp-data-v1/1" --follow
@@ -101,6 +103,8 @@ uv run --locked --group kaggle vitrapulse-kaggle download "$vp_kaggle_owner/vp-d
 ```
 
 Pin the returned Kaggle script version and the SHA-256 of `cache.json`. Each waveform array is stored in mV with a checksum. The manifest carries training-only normalization, the two patient-disjoint development cohorts, and checksums for the separate test files. A run opens only the train and validation data.
+
+Follow the run by its `correlation_id` in the JSON logs. Kaggle setup and each preprocessing stage emit start, completion, and failure events. During the waveform scans and cache writes, progress events report elapsed time and processed ECG counts about every 15 seconds. The final result includes `cache_sha256`. Training reports batch and epoch progress, and prediction reports the number of ECGs scored.
 
 ## Start a baseline after VP-02 approval
 

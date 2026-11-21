@@ -17,6 +17,7 @@ from vitrapulse.data.cache import Cache, load_cache
 from vitrapulse.data.ptbxl import sha256_file
 from vitrapulse.data.targets import Split
 from vitrapulse.labels.mapping import LABEL_ORDER
+from vitrapulse.logging import Progress, configure_logging, operation
 from vitrapulse.serving import load_package, score_logits
 from vitrapulse.training import ModelInputs, load_checkpoint, training_data
 
@@ -155,6 +156,7 @@ def _validated_predictions(path: Path) -> tuple[Predictions, dict[str, str]]:
     return rows, metadata
 
 
+@operation("evaluation.predict")
 def predict(
     cache: Cache, run_dir: Path, split: Split
 ) -> tuple[Predictions, dict[str, str]]:
@@ -182,16 +184,17 @@ def predict(
     if not len(cohort.ecg_ids):
         raise ValueError("Prediction cohort is empty")
     model = load_checkpoint(checkpoint)
+    batches = []
     with torch.inference_mode():
         loader = DataLoader(ModelInputs(cohort, cache.normalization), batch_size=64)
-        scores = np.concatenate(
-            [
-                score_logits(model(waves).numpy().astype(np.float64))
-                for waves, _, _ in loader
-            ]
-        )
+        progress = Progress("evaluation.predict", len(cohort.ecg_ids))
+        completed = 0
+        for waves, _, _ in loader:
+            batches.append(score_logits(model(waves).numpy().astype(np.float64)))
+            completed += len(waves)
+            progress.update(completed)
     return Predictions(
-        scores.astype(np.float64),
+        np.concatenate(batches).astype(np.float64),
         cohort.targets,
         cohort.mask,
         cohort.patient_ids,
@@ -365,6 +368,7 @@ def main() -> None:
     select.add_argument("--output", type=Path, required=True)
     select.add_argument("--seed", type=int, default=17)
     args = parser.parse_args()
+    configure_logging()
     if args.action == "compare":
         result = compare(
             args.predictions, args.output, seed=args.seed, quality=args.quality_policy

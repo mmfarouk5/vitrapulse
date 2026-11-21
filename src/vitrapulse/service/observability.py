@@ -1,10 +1,8 @@
 """Emit allowlisted JSON events and correlate durable workflow stages."""
 
-import json
 import logging
 from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import UTC, datetime
 from os import getenv
 from time import perf_counter
 from uuid import UUID
@@ -15,34 +13,9 @@ from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import BatchSpanProcessor
 
-logger = logging.getLogger("vitrapulse")
+from vitrapulse.logging import event
 
-
-def event(
-    name: str,
-    correlation_id: UUID,
-    *,
-    level: int = logging.INFO,
-    duration: float | None = None,
-    package: str | None = None,
-    code: str | None = None,
-) -> None:
-    doc: dict[str, str | float] = {
-        "timestamp": datetime.now(UTC).isoformat(),
-        "level": logging.getLevelName(level),
-        "logger": logger.name,
-        "message": name,
-        "correlation_id": str(correlation_id),
-        "event": name,
-        "service": "vitrapulse",
-    }
-    if duration is not None:
-        doc["duration_seconds"] = round(duration, 6)
-    if package is not None:
-        doc["package_version"] = package
-    if code is not None:
-        doc["error_code"] = code
-    logger.log(level, json.dumps(doc, separators=(",", ":")))
+__all__ = ["configure_tracing", "event", "stage"]
 
 
 def configure_tracing(service: str) -> None:

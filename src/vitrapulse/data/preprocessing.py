@@ -5,6 +5,7 @@ import json
 from argparse import ArgumentParser
 from collections import Counter
 from dataclasses import asdict, dataclass, field
+from functools import partial
 from hashlib import sha256
 from pathlib import Path
 from typing import Final, Literal, TypedDict, cast
@@ -19,6 +20,7 @@ from vitrapulse.data.ptbxl import (
     SourceFile,
     load_import_manifest,
     read_waveform,
+    resolve_source_file,
     verify_source_file,
 )
 from vitrapulse.data.signals import (
@@ -39,6 +41,8 @@ from vitrapulse.data.targets import (
     class_counts,
     load_targets,
 )
+from vitrapulse.data.workers import DEFAULT_WORKERS, ordered_map
+from vitrapulse.logging import Progress, configure_logging, operation
 
 type Variant = Literal["raw", "filtered", "quality-screened"]
 VARIANTS: Final[tuple[Variant, ...]] = ("raw", "filtered", "quality-screened")
@@ -108,10 +112,12 @@ def _read_trace(data_dir: Path, entry: EcgEntry, rate: int) -> Signal:
     ):
         raise ValueError(f"Invalid {rate} Hz pair for ECG {ecg_id}")
     header = verify_source_file(data_dir, waveform["header"])
-    signal = verify_source_file(data_dir, waveform["signal"])
+    signal = resolve_source_file(data_dir, waveform["signal"]["path"])
     if header.with_suffix(".dat") != signal or header.suffix != ".hea":
         raise ValueError(f"Resolved WFDB paths do not form a pair for ECG {ecg_id}")
-    trace = read_waveform(header.with_suffix(""), rate)
+    trace = read_waveform(
+        header.with_suffix(""), rate, signal_sha256=waveform["signal"]["sha256"]
+    )
     validate_trace(trace, rate)
     return trace
 
@@ -125,6 +131,27 @@ def _exclusion_reasons(by_rate: dict[str, dict[str, list[str]]]) -> list[str]:
 
 
 @dataclass
+class _Measurements:
+    samples: int
+    total: Signal
+    squared_total: Signal
+    baseline_power: float
+    high_frequency_power: float
+
+    @classmethod
+    def from_trace(
+        cls, trace: Signal, baseline: Signal, high_frequency: Signal
+    ) -> "_Measurements":
+        return cls(
+            trace.shape[-1],
+            trace.sum(axis=-1),
+            np.einsum("ij,ij->i", trace, trace),
+            float(baseline.mean()),
+            float(high_frequency.mean()),
+        )
+
+
+@dataclass
 class _TraceMoments:
     count: int = 0
     samples: int = 0
@@ -133,13 +160,13 @@ class _TraceMoments:
     baseline_power: float = 0.0
     high_frequency_power: float = 0.0
 
-    def add(self, trace: Signal, baseline: Signal, high_frequency: Signal) -> None:
+    def add(self, measured: _Measurements) -> None:
         self.count += 1
-        self.samples += trace.shape[-1]
-        self.total += trace.sum(axis=-1)
-        self.squared_total += np.einsum("ij,ij->i", trace, trace)
-        self.baseline_power += float(baseline.mean())
-        self.high_frequency_power += float(high_frequency.mean())
+        self.samples += measured.samples
+        self.total += measured.total
+        self.squared_total += measured.squared_total
+        self.baseline_power += measured.baseline_power
+        self.high_frequency_power += measured.high_frequency_power
 
     def normalization(self) -> Normalization:
         mean = self.total / self.samples
@@ -225,8 +252,40 @@ def _inputs(
     return entries, splits, targets, import_sha, targets_sha, source["metadata"]
 
 
+def _measure_record(
+    data_dir: Path, item: tuple[EcgEntry, bool]
+) -> tuple[
+    dict[str, dict[str, list[str]]], dict[int, tuple[_Measurements, _Measurements]]
+]:
+    entry, compare = item
+    by_rate = {}
+    measurements = {}
+    for rate in RATES:
+        try:
+            raw = _read_trace(data_dir, entry, rate)
+            baseline, high, ac = spectral_powers(raw, rate)
+            by_rate[str(rate)] = quality_flags(raw, rate, high, ac)
+            if compare:
+                filtered = filter_trace(raw, rate)
+                filtered_baseline, filtered_high, _ = spectral_powers(filtered, rate)
+                measurements[rate] = (
+                    _Measurements.from_trace(raw, baseline, high),
+                    _Measurements.from_trace(
+                        filtered, filtered_baseline, filtered_high
+                    ),
+                )
+        except (OSError, ValueError) as error:
+            raise ValueError(f"ECG {entry['ecg_id']}, {rate} Hz: {error}") from error
+    return by_rate, measurements
+
+
 def build_preprocessing(
-    data_dir: Path, import_path: Path, target_dir: Path, output_dir: Path
+    data_dir: Path,
+    import_path: Path,
+    target_dir: Path,
+    output_dir: Path,
+    *,
+    workers: int = 1,
 ) -> str:
     """Scan the paired WFDB inputs and publish variant definitions and evidence."""
     if output_dir.resolve().is_relative_to(data_dir.resolve()):
@@ -244,41 +303,35 @@ def build_preprocessing(
     labels = _source_flags(data_dir, metadata)
 
     analysis_splits = ("train", "validation")
+    # With no approved exclusions, the screened and filtered cohorts are identical.
+    measured_variants = VARIANTS if APPROVED_SEVERE_RULES else VARIANTS[:2]
     moments = {
         (rate, variant, split): _TraceMoments()
         for rate in RATES
-        for variant in VARIANTS
+        for variant in measured_variants
         for split in analysis_splits
     }
     quality: dict[str, QualityRow] = {}
-    for entry, row, target in zip(entries, splits, targets, strict=True):
-        ecg_id, split = entry["ecg_id"], row["split"]
-        by_rate = {}
-        comparison = {}
-        for rate in RATES:
-            try:
-                raw = _read_trace(data_dir, entry, rate)
-                baseline, high, ac = spectral_powers(raw, rate)
-                by_rate[str(rate)] = quality_flags(raw, rate, high, ac)
-                if split in analysis_splits and target["exclusion_reason"] is None:
-                    filtered = filter_trace(raw, rate)
-                    filtered_baseline, filtered_high, _ = spectral_powers(
-                        filtered, rate
-                    )
-                    comparison[rate] = (filtered, filtered_baseline, filtered_high)
-                    moments[rate, "raw", split].add(raw, baseline, high)
-            except (OSError, ValueError) as error:
-                raise ValueError(f"ECG {ecg_id}, {rate} Hz: {error}") from error
+    progress = Progress("ptbxl.preprocessing", len(entries))
+    inputs = (
+        (entry, row["split"] in analysis_splits and target["exclusion_reason"] is None)
+        for entry, row, target in zip(entries, splits, targets, strict=True)
+    )
+    measured_records = ordered_map(partial(_measure_record, data_dir), inputs, workers)
+    for row, (by_rate, comparison) in zip(splits, measured_records, strict=True):
+        ecg_id, split = row["ecg_id"], row["split"]
         reasons = _exclusion_reasons(by_rate)
         quality[str(ecg_id)] = {
             "by_rate": by_rate,
             "source_flags": labels[ecg_id],
             "screened_exclusion_reasons": reasons,
         }
-        for rate, filtered_measurements in comparison.items():
-            moments[rate, "filtered", split].add(*filtered_measurements)
-            if not reasons:
-                moments[rate, "quality-screened", split].add(*filtered_measurements)
+        for rate, (raw, filtered) in comparison.items():
+            moments[rate, "raw", split].add(raw)
+            moments[rate, "filtered", split].add(filtered)
+            if APPROVED_SEVERE_RULES and not reasons:
+                moments[rate, "quality-screened", split].add(filtered)
+        progress.update(len(quality))
 
     normalization: dict[str, dict[Variant, dict[str, object]]] = {}
     comparison_report: dict[str, dict[Variant, dict[str, dict[str, object]]]] = {}
@@ -286,7 +339,8 @@ def build_preprocessing(
         normalization[str(rate)] = {}
         comparison_report[str(rate)] = {}
         for variant in VARIANTS:
-            training = moments[rate, variant, "train"]
+            measured: Variant = variant if variant in measured_variants else "filtered"
+            training = moments[rate, measured, "train"]
             if not training.count:
                 raise ValueError(
                     f"No training recordings for {rate} Hz {variant} normalization"
@@ -294,7 +348,7 @@ def build_preprocessing(
             fit = training.normalization()
             normalization[str(rate)][variant] = asdict(fit)
             comparison_report[str(rate)][variant] = {
-                split: moments[rate, variant, split].report(fit)
+                split: moments[rate, measured, split].report(fit)
                 for split in analysis_splits
             }
     files = {
@@ -421,11 +475,18 @@ def main() -> None:
     parser.add_argument("--import-manifest", type=Path, required=True)
     parser.add_argument("--target-dir", type=Path, required=True)
     parser.add_argument("--output-dir", type=Path, required=True)
+    parser.add_argument("--workers", type=int, default=DEFAULT_WORKERS)
     args = parser.parse_args()
+    configure_logging()
     try:
-        digest = build_preprocessing(
-            args.data_dir, args.import_manifest, args.target_dir, args.output_dir
-        )
+        with operation("ptbxl.preprocessing"):
+            digest = build_preprocessing(
+                args.data_dir,
+                args.import_manifest,
+                args.target_dir,
+                args.output_dir,
+                workers=args.workers,
+            )
     except (OSError, ValueError, TypeError, KeyError) as error:
         parser.error(str(error))
     print(json.dumps({"preprocessing_manifest_sha256": digest}, sort_keys=True))

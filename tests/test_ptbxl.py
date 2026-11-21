@@ -88,7 +88,7 @@ def test_manifest_is_reproducible_and_matches_wfdb(raw_dataset: Path) -> None:
     first = ptbxl.import_ptbxl(raw_dataset, output)
     payload = output.read_bytes()
     assert first == {"ecg_count": 2, "manifest_sha256": sha256(payload).hexdigest()}
-    assert ptbxl.import_ptbxl(raw_dataset, output) == first
+    assert ptbxl.import_ptbxl(raw_dataset, output, workers=2) == first
     assert output.read_bytes() == payload
 
     manifest = json.loads(payload)
@@ -119,6 +119,26 @@ def test_manifest_is_reproducible_and_matches_wfdb(raw_dataset: Path) -> None:
             signal = ptbxl.read_waveform(raw_dataset / record_path, rate)
             source_signal, _ = wfdb.rdsamp(str(raw_dataset / record_path))
             np.testing.assert_array_equal(signal, source_signal.T)
+
+
+def test_other_wfdb_encodings_use_the_standard_reader(tmp_path: Path) -> None:
+    samples = (np.arange(1000)[:, None] + np.arange(12)[None, :]) % 100
+    wfdb.wrsamp(
+        "other",
+        fs=100,
+        units=["mV"] * 12,
+        sig_name=list(LEADS),
+        d_signal=samples,
+        fmt=["80"] * 12,
+        adc_gain=[1000] * 12,
+        baseline=[0] * 12,
+        write_dir=str(tmp_path),
+    )
+    path = tmp_path / "other"
+    digest = sha256(path.with_suffix(".dat").read_bytes()).hexdigest()
+    signal = ptbxl.read_waveform(path, 100, signal_sha256=digest)
+    expected, _ = wfdb.rdsamp(str(path))
+    np.testing.assert_array_equal(signal, expected.T)
 
 
 @pytest.mark.parametrize(
@@ -167,7 +187,7 @@ def test_failed_reimport_preserves_manifest(raw_dataset: Path) -> None:
     signal.write_bytes(bytes([data[0] ^ 1]) + data[1:])
 
     with pytest.raises(ptbxl.PtbxlImportError, match="release checksum mismatch"):
-        ptbxl.import_ptbxl(raw_dataset, output)
+        ptbxl.import_ptbxl(raw_dataset, output, workers=2)
     assert output.read_bytes() == original
 
 

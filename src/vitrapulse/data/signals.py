@@ -87,14 +87,22 @@ def filter_trace(trace: Signal, rate: int) -> Signal:
     return result
 
 
+@cache
+def _frequency_masks(
+    count: int, rate: int
+) -> tuple[NDArray[np.bool_], NDArray[np.bool_]]:
+    frequencies = np.fft.rfftfreq(count, d=1 / rate)
+    baseline = (frequencies > 0) & (frequencies <= FILTERS[rate].highpass_hz)
+    high_frequency = frequencies >= QUALITY.noise_lower_hz
+    return baseline, high_frequency
+
+
 def spectral_powers(trace: Signal, rate: int) -> tuple[Signal, Signal, Signal]:
     """Per-lead mean-square power for baseline wander, high frequencies and AC."""
     count = trace.shape[-1]
-    frequencies = np.fft.rfftfreq(count, d=1 / rate)
     power = (np.abs(np.fft.rfft(trace, axis=-1)) / count) ** 2
     power[:, 1:-1] *= 2  # The omitted negative frequencies carry the same power.
-    baseline = (frequencies > 0) & (frequencies <= FILTERS[rate].highpass_hz)
-    high_frequency = frequencies >= QUALITY.noise_lower_hz
+    baseline, high_frequency = _frequency_masks(count, rate)
     return (
         power[:, baseline].sum(axis=-1),
         power[:, high_frequency].sum(axis=-1),

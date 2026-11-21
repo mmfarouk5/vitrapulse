@@ -22,7 +22,9 @@ from vitrapulse.data.preprocessing import (
 from vitrapulse.data.ptbxl import LEAD_ORDER, import_ptbxl, sha256_file
 from vitrapulse.data.signals import Normalization
 from vitrapulse.data.targets import FOLDS, Split, build_targets
+from vitrapulse.data.workers import DEFAULT_WORKERS
 from vitrapulse.labels.mapping import LABEL_ORDER, MAPPING_VERSION
+from vitrapulse.logging import Progress, configure_logging, operation
 
 _MANIFEST = "cache.json"
 _ARRAYS = ("signals", "targets", "mask", "patient_ids", "ecg_ids")
@@ -124,8 +126,10 @@ def _write_split(
         dtype=np.float32,
         shape=(len(ids), len(LEAD_ORDER), rate * 10),
     )
+    progress = Progress(f"ptbxl.cache.{split}", len(ids))
     for row, ecg_id in enumerate(ids):
         signals[row] = dataset.waveform(ecg_id, rate, variant)
+        progress.update(row + 1)
     signals.flush()
     targets = [dataset.targets[ecg_id] for ecg_id in ids]
     arrays = {
@@ -144,6 +148,7 @@ def _write_split(
         np.save(stage / f"{split}-{name}.npy", array, allow_pickle=False)
 
 
+@operation("ptbxl.cache.materialize")
 def materialize(
     dataset: PreprocessedDataset,
     directory: Path,
@@ -198,7 +203,8 @@ def materialize(
         stage = Path(temporary) / "cache"
         stage.mkdir()
         for split in FOLDS:
-            _write_split(stage, dataset, split, rate, variant)
+            with operation(f"ptbxl.cache.{split}"):
+                _write_split(stage, dataset, split, rate, variant)
         files = {item.name: sha256_file(item) for item in sorted(stage.iterdir())}
         (stage / _MANIFEST).write_bytes(json_bytes({**metadata, "files": files}))
         try:
@@ -210,6 +216,7 @@ def materialize(
     return sha256_file(directory / _MANIFEST)
 
 
+@operation("ptbxl.cache")
 def build_cache(
     raw: Path,
     output: Path,
@@ -217,16 +224,22 @@ def build_cache(
     variant: Variant,
     *,
     checksum_index: Path | None = None,
+    workers: int = 1,
 ) -> str:
+    if workers < 1:
+        raise ValueError("Workers must be positive")
     source = output / "manifest-v1.json"
     targets = output / MAPPING_VERSION / "targets-v1"
     preprocessing = output / MAPPING_VERSION / "preprocessing-v1"
     if not source.exists():
-        import_ptbxl(raw, source, checksum_index=checksum_index)
+        with operation("ptbxl.import"):
+            import_ptbxl(raw, source, checksum_index=checksum_index, workers=workers)
     if not (targets / "manifest.json").exists():
-        build_targets(raw, source, targets)
+        with operation("ptbxl.targets"):
+            build_targets(raw, source, targets)
     if not (preprocessing / "manifest.json").exists():
-        build_preprocessing(raw, source, targets, preprocessing)
+        with operation("ptbxl.preprocessing"):
+            build_preprocessing(raw, source, targets, preprocessing, workers=workers)
     dataset = load_preprocessing(raw, source, targets, preprocessing)
     return materialize(
         dataset,
@@ -247,12 +260,20 @@ def main() -> None:
     parser.add_argument("--checksum-index", type=Path)
     parser.add_argument("--rate", type=int, choices=RATES, default=100)
     parser.add_argument("--variant", choices=VARIANTS, default="raw")
+    parser.add_argument("--workers", type=int, default=DEFAULT_WORKERS)
     args = parser.parse_args()
-    digest = build_cache(
-        args.raw,
-        args.output,
-        args.rate,
-        cast(Variant, args.variant),
-        checksum_index=args.checksum_index,
-    )
+    if args.workers < 1:
+        parser.error("--workers must be positive")
+    configure_logging()
+    try:
+        digest = build_cache(
+            args.raw,
+            args.output,
+            args.rate,
+            cast(Variant, args.variant),
+            checksum_index=args.checksum_index,
+            workers=args.workers,
+        )
+    except (OSError, ValueError, KeyError, TypeError):
+        raise SystemExit(1) from None
     print(json.dumps({"cache_sha256": digest}))
