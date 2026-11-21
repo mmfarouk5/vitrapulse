@@ -40,6 +40,9 @@ inputs = pathlib.Path("/kaggle/input")
 def run(args, cwd):
     subprocess.run(args, cwd=cwd, check=True)
 
+def capture(args, cwd):
+    return subprocess.check_output(args, cwd=cwd, text=True).strip()
+
 def matching_file(name, digest):
     matches = [
         path for path in inputs.rglob(name)
@@ -55,15 +58,30 @@ with tempfile.TemporaryDirectory(prefix="vitrapulse-") as work:
         archive.extractall(root, filter="data")
     run([sys.executable, "-m", "pip", "install", "--disable-pip-version-check", "uv==0.10.9"], root)
     uv = [sys.executable, "-m", "uv"]
-    run(uv + ["python", "install", "3.13"], root)
+    version = (root / ".python-version").read_text().strip()
+    run(uv + ["python", "install", "--no-bin", version], root)
+    managed_dir = pathlib.Path(capture(uv + ["python", "dir"], root)).resolve()
+    python = pathlib.Path(capture(uv + [
+        "python", "find", "--no-project", "--system", "--managed-python", version,
+    ], root)).resolve(strict=True)
+    if not python.is_relative_to(managed_dir):
+        raise RuntimeError("Kaggle job requires an interpreter installed by uv")
+
     stage = CONFIG["stage"]
     groups = ["--group", "training"] if stage != "preprocess" else []
-    # Use the downloaded interpreter so Kaggle's system startup hook stays outside the venv.
-    run(uv + ["sync", "--managed-python", "--locked", "--no-dev", *groups], root)
-    command = uv + ["run", "--managed-python", "--project", str(root), "--locked", "--no-sync"]
+    venv = root / ".venv"
+    bin_dir = venv / "bin"
+    os.environ["UV_PROJECT_ENVIRONMENT"] = str(venv)
+    run(uv + ["sync", "--python", str(python), "--locked", "--no-dev", *groups], root)
+    venv_python = str(bin_dir / "python")
+    base = pathlib.Path(capture([venv_python, "-c", "import sys; print(sys._base_executable)"], root))
+    if base.resolve() != python:
+        raise RuntimeError("Kaggle virtual environment uses a different Python interpreter")
+    print(f"VitraPulse runtime Python: {python}", flush=True)
+
     os.environ["CUBLAS_WORKSPACE_CONFIG"] = ":4096:8"
     if stage == "gpu-check":
-        run(command + ["python", "-c",
+        run([venv_python, "-c",
             "import torch; assert torch.cuda.is_available(); print(torch.cuda.get_device_name(0))"], root)
     elif stage == "preprocess":
         datasets = list(inputs.rglob("ptbxl_database.csv"))
@@ -78,12 +96,12 @@ with tempfile.TemporaryDirectory(prefix="vitrapulse-") as work:
             urllib.request.urlretrieve(
                 "https://physionet.org/files/ptb-xl/1.0.3/SHA256SUMS.txt", index,
             )
-        run(command + ["vitrapulse-cache", "--raw", str(raw), "--checksum-index", str(index), "--output",
+        run([str(bin_dir / "vitrapulse-cache"), "--raw", str(raw), "--checksum-index", str(index), "--output",
             str(output / "data/processed/ptbxl-1.0.3"), "--rate", str(CONFIG["rate"]),
             "--variant", CONFIG["variant"]], root)
     elif stage == "train":
         cache = matching_file("cache.json", CONFIG["cache_sha256"])
-        run(command + ["vitrapulse-train", "--start-training", "--cache", str(cache.parent),
+        run([str(bin_dir / "vitrapulse-train"), "--start-training", "--cache", str(cache.parent),
             "--output", str(output / "runs"), "--commit", CONFIG["commit"], "--device", "cuda",
             "--label-approval", CONFIG["label_approval"], "--lock", str(root / "uv.lock"), "--tracking-uri",
             f"sqlite:///{output / 'mlflow.db'}", "--epochs", str(CONFIG["epochs"])]
@@ -91,7 +109,7 @@ with tempfile.TemporaryDirectory(prefix="vitrapulse-") as work:
     else:
         cache = matching_file("cache.json", CONFIG["cache_sha256"])
         run_doc = matching_file("run.json", CONFIG["run_sha256"])
-        run(command + ["vitrapulse-evaluate", "predict-validation", "--cache", str(cache.parent),
+        run([str(bin_dir / "vitrapulse-evaluate"), "predict-validation", "--cache", str(cache.parent),
             "--run", str(run_doc.parent), "--output", str(output / "validation-predictions.npz")], root)
 (output / "kaggle-run.json").write_text(json.dumps(CONFIG, sort_keys=True) + "\\n")
 """)
