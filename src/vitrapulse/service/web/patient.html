@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Your ECG · VitraPulse</title>
+  <link rel="stylesheet" href="/ui-assets/review.css">
+  <script type="module" src="/ui-assets/patient.js"></script>
+</head>
+<body>
+  <header><p>VitraPulse</p></header>
+  <main>
+    <h1>Your ECG recording</h1>
+    <p id="capture"></p>
+    <p id="status" role="status">Loading recording…</p>
+    <section id="traces" aria-label="Original 12-lead recording"></section>
+    <section id="report" hidden><h2>Signed report</h2><p id="signed"></p><dl id="findings"></dl></section>
+  </main>
+</body>
+</html>

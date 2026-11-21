@@ -1,0 +1,27 @@
+groups:
+  - name: vitrapulse
+    rules:
+      - alert: VitraPulseStagingProbeFailed
+        expr: probe_success{job="vitrapulse-staging"} == 0
+        for: 2m
+        labels:
+          severity: page
+          destination: operations
+        annotations:
+          runbook: "deploy/runbook.md#staging-probe-or-queue-delay"
+      - alert: VitraPulseQueueDelay
+        expr: vitrapulse_max_queue_age_seconds > 0 and vitrapulse_max_queue_age_seconds > on() vitrapulse_queue_slo_seconds
+        for: 5m
+        labels:
+          severity: page
+          destination: operations
+        annotations:
+          runbook: "deploy/runbook.md#staging-probe-or-queue-delay"
+      - alert: VitraPulseHospitalBacklog
+        expr: vitrapulse_delivery_backlog > on() vitrapulse_delivery_backlog_limit
+        for: 10m
+        labels:
+          severity: ticket
+          destination: operations
+        annotations:
+          runbook: "deploy/runbook.md#hospital-delivery"

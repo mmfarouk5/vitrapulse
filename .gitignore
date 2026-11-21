@@ -146,3 +146,4 @@ artifacts/
 *.pt
 *.pth
 *.safetensors
+mlruns/

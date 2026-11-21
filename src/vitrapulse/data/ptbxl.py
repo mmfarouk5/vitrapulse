@@ -10,7 +10,7 @@ import tempfile
 from argparse import ArgumentParser
 from hashlib import file_digest, sha256
 from pathlib import Path
-from typing import Final, TypedDict
+from typing import Final, TypedDict, cast
 
 import numpy as np
 import wfdb  # type: ignore[import-untyped]
@@ -61,6 +61,18 @@ class EcgEntry(TypedDict):
     waveforms: dict[str, WaveformEntry]
 
 
+class ImportManifest(TypedDict):
+    schema_version: int
+    dataset: str
+    dataset_version: str
+    release_checksum_index_sha256: str
+    units: str
+    lead_order: tuple[str, ...]
+    metadata: SourceFile
+    scp_statements: SourceFile
+    records: list[EcgEntry]
+
+
 class ImportResult(TypedDict):
     ecg_count: int
     manifest_sha256: str
@@ -103,13 +115,38 @@ def read_waveform(record_path: Path, sampling_rate_hz: int) -> NDArray[np.float6
     return signal.T
 
 
-def _sha256_file(path: Path) -> str:
+def sha256_file(path: Path) -> str:
     with path.open("rb") as handle:
         return file_digest(handle, "sha256").hexdigest()
 
 
+def load_import_manifest(path: Path) -> tuple[ImportManifest, str]:
+    """Read the VP-05 import and fingerprint the exact bytes used."""
+    contents = path.read_bytes()
+    manifest = cast(ImportManifest, json.loads(contents))
+    if (
+        manifest["schema_version"] != 1
+        or manifest["dataset"] != "PTB-XL"
+        or manifest["dataset_version"] != DATASET_VERSION
+        or manifest["release_checksum_index_sha256"] != _RELEASE_CHECKSUM
+        or manifest["units"] != "mV"
+        or tuple(manifest["lead_order"]) != LEAD_ORDER
+    ):
+        raise PtbxlImportError("Incompatible PTB-XL import manifest")
+    return manifest, sha256(contents).hexdigest()
+
+
+def verify_source_file(root: Path, source: SourceFile) -> Path:
+    """Resolve a raw-relative path and check it against the import manifest."""
+    root = root.resolve()
+    path = (root / source["path"]).resolve()
+    if not path.is_relative_to(root) or sha256_file(path) != source["sha256"]:
+        raise PtbxlImportError(f"Source checksum or path mismatch for {source['path']}")
+    return path
+
+
 def _verify_file(root: Path, path: str, checksums: dict[str, str]) -> SourceFile:
-    actual = _sha256_file(root / path)
+    actual = sha256_file(root / path)
     if checksums.get(path) != actual:
         raise PtbxlImportError(f"PTB-XL release checksum mismatch for {path}")
     return {"path": path, "sha256": actual}
@@ -161,14 +198,16 @@ def _read_entries(
     return [entries[ecg_id] for ecg_id in sorted(entries)]
 
 
-def import_ptbxl(data_dir: Path, manifest_path: Path) -> ImportResult:
+def import_ptbxl(
+    data_dir: Path, manifest_path: Path, *, checksum_index: Path | None = None
+) -> ImportResult:
     """Verify the pinned release and atomically publish its manifest."""
     root = data_dir.resolve()
     manifest_path = manifest_path.resolve()
     if manifest_path.is_relative_to(root):
         raise PtbxlImportError("The manifest must be outside the raw dataset directory")
 
-    index = (root / "SHA256SUMS.txt").read_bytes()
+    index = (checksum_index or root / "SHA256SUMS.txt").read_bytes()
     if sha256(index).hexdigest() != _RELEASE_CHECKSUM:
         raise PtbxlImportError(f"Expected the PTB-XL {DATASET_VERSION} checksum index")
     checksums = {
@@ -180,7 +219,7 @@ def import_ptbxl(data_dir: Path, manifest_path: Path) -> ImportResult:
     metadata = _verify_file(root, "ptbxl_database.csv", checksums)
     statements = _verify_file(root, "scp_statements.csv", checksums)
     entries = _read_entries(root, root / metadata["path"], checksums)
-    manifest = {
+    manifest: ImportManifest = {
         "schema_version": 1,
         "dataset": "PTB-XL",
         "dataset_version": DATASET_VERSION,
@@ -198,7 +237,7 @@ def import_ptbxl(data_dir: Path, manifest_path: Path) -> ImportResult:
         with staged_path.open("w", encoding="utf-8", newline="\n") as handle:
             json.dump(manifest, handle, sort_keys=True, separators=(",", ":"))
             handle.write("\n")
-        digest = _sha256_file(staged_path)
+        digest = sha256_file(staged_path)
         os.replace(staged_path, manifest_path)
 
     return {"ecg_count": len(entries), "manifest_sha256": digest}

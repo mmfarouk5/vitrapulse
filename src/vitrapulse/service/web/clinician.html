@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ECG review · VitraPulse</title>
+  <link rel="stylesheet" href="/ui-assets/review.css">
+  <script type="module" src="/ui-assets/clinician.js"></script>
+</head>
+<body>
+  <header><p>VitraPulse</p></header>
+  <main>
+    <h1>ECG review</h1>
+    <p id="status" role="status">Loading review…</p>
+    <ul id="queue"></ul>
+    <section id="quality" hidden><h2>Signal quality</h2><ul></ul></section>
+    <section id="explanations" hidden aria-labelledby="overlay-title">
+      <h2 id="overlay-title">Model explanation</h2>
+      <div class="controls">
+        <label>Finding <select id="overlay-target"></select></label>
+        <label>Method <select id="overlay-method"><option value="grad-cam">Grad-CAM</option><option value="integrated-gradients">Integrated Gradients</option></select></label>
+        <button id="overlay" type="button">Show overlay</button>
+        <button id="clear-overlay" type="button">Clear overlay</button>
+      </div>
+      <p id="overlay-status" role="status"></p>
+    </section>
+    <section id="traces" aria-label="Original 12-lead recording"></section>
+    <form id="review" hidden>
+      <h2>Finding decisions</h2>
+      <table>
+        <thead><tr><th>Finding</th><th>Score</th><th>Threshold</th><th>Model flag</th><th>Decision</th><th>Uncertainty</th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <div class="controls"><button id="sign" type="submit">Sign report</button></div>
+    </form>
+  </main>
+</body>
+</html>

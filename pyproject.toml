@@ -5,20 +5,55 @@ description = "An AI-Powered Remote Cardiac Monitoring Platform"
 
 requires-python = ">=3.13"
 dependencies = [
+    "matplotlib>=3.9,<4",
     "numpy>=2.2,<3",
+    "scipy>=1.14,<2",
     "wfdb>=4.3.1,<5",
 ]
 
 [project.scripts]
 vitrapulse = "vitrapulse:main"
 vitrapulse-import-ptbxl = "vitrapulse.data.ptbxl:main"
+vitrapulse-build-targets = "vitrapulse.data.targets:main"
+vitrapulse-build-preprocessing = "vitrapulse.data.preprocessing:main"
+vitrapulse-plot-preprocessing = "vitrapulse.data.preprocessing_review:main"
+vitrapulse-cache = "vitrapulse.data.cache:main"
+vitrapulse-train = "vitrapulse.training:main"
+vitrapulse-evaluate = "vitrapulse.evaluation:main"
+vitrapulse-export = "vitrapulse.export:main"
+vitrapulse-kaggle = "vitrapulse.kaggle:main"
+vitrapulse-service = "vitrapulse.service.runtime:main"
+vitrapulse-monitor = "vitrapulse.service.drift:main"
+vitrapulse-ops = "vitrapulse.service.operations:main"
+vitrapulse-release = "vitrapulse.service.release:main"
 
 [build-system]
 requires = ["uv_build>=0.10.9,<0.11.0"]
 build-backend = "uv_build"
 
 [dependency-groups]
+serving = ["onnxruntime>=1.23,<2"]
+export = [{ include-group = "serving" }, "onnx>=1.20,<2"]
+service = [
+    { include-group = "serving" },
+    "boto3>=1.40,<2",
+    "fastapi>=0.130,<1",
+    "httpx>=0.28,<1",
+    "opentelemetry-exporter-otlp-proto-http>=1.36,<2",
+    "psycopg[binary]>=3.2,<4",
+    "pyjwt[crypto]>=2.11,<3",
+    "uvicorn>=0.40,<1",
+]
+training = [
+    "alembic>=1.15,<2",
+    "mlflow-skinny>=3.7,<4",
+    "torch>=2.9,<2.10",
+]
+kaggle = ["kaggle>=2.2.5,<3", "six>=1.17,<2"]
 dev = [
+    { include-group = "training" },
+    { include-group = "export" },
+    { include-group = "service" },
     "mypy>=2.4.1",
     "pre-commit>=4.7.0",
     "pytest>=9.2.0",
