@@ -111,6 +111,18 @@ uv run --locked --group training vitrapulse-train --start-training \
 
 The command reports the MLflow run ID and writes its checkpoint, provenance, and validation loss. Set `--device cuda` where CUDA is available. For Kaggle, use `vitrapulse-kaggle submit train --start-training` with a new private kernel, the preprocessing kernel as `--source`, its `--cache-sha256`, and `--label-approval`. Use the status, logs, and download commands with the returned training kernel version to retrieve the checkpoint and MLflow records.
 
+## Compare validation experiments and freeze thresholds
+
+```bash
+uv run --locked --group training vitrapulse-evaluate predict-validation \
+  --cache "$vp_cache" --run "$vp_run" --output artifacts/validation.npz
+uv run --locked --group training vitrapulse-evaluate compare \
+  --predictions artifacts/baseline.npz artifacts/validation.npz \
+  --quality-policy "$vp_quality_policy" --output artifacts/selection
+```
+
+The comparison aligns ECGs across candidates, splits validation by patient, and reports masked metrics. The quality policy JSON records `macro_auroc_floor`, `comparator_run_id`, and an ML/platform `approval` reference. A passing selection saves the development report and a fingerprinted `frozen.json` with seven thresholds. To generate the validation prediction artifact on Kaggle, use `vitrapulse-kaggle submit evaluate --run-evaluation` with the cache kernel, cache digest, training kernel as `--run-source`, and its exact `--run-sha256`.
+
 ## Contribute
 
 1. Use one branch and one pull request per VP task. Write scoped Conventional Commits such as `build(ci): add Python pull request checks`.

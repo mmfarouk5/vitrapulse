@@ -19,6 +19,7 @@ vitrapulse-build-preprocessing = "vitrapulse.data.preprocessing:main"
 vitrapulse-plot-preprocessing = "vitrapulse.data.preprocessing_review:main"
 vitrapulse-cache = "vitrapulse.data.cache:main"
 vitrapulse-train = "vitrapulse.training:main"
+vitrapulse-evaluate = "vitrapulse.evaluation:main"
 vitrapulse-kaggle = "vitrapulse.kaggle:main"
 
 [build-system]
