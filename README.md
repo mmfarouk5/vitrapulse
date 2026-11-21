@@ -91,6 +91,8 @@ uv run --locked --group kaggle vitrapulse-kaggle stage preprocess \
 
 The first command verifies authentication using a read-only request. The second writes the private Python script and metadata locally. When ready to execute preprocessing, change `stage` to `submit`. The job mounts `prinintya/ptbxl-103`, validates source checksums against the pinned PhysioNet release, and materializes immutable arrays under `data/processed/`. Default output is raw 100 Hz; use `--rate` and `--variant` to cache a paired experiment. Use `gpu-check` in a separate private kernel to verify CUDA visibility without loading ECG data or fitting weights.
 
+Kaggle preprocessing and training request `NvidiaTeslaT4` by default. Waveform loading and filtering use the worker's CPU. CNN training uses CUDA.
+
 ```bash
 uv run --locked --group kaggle vitrapulse-kaggle status "$vp_kaggle_owner/vp-data-v1/1"
 uv run --locked --group kaggle vitrapulse-kaggle logs "$vp_kaggle_owner/vp-data-v1/1" --follow

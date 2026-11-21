@@ -13,6 +13,8 @@ from typing import Literal
 
 DATASET = "prinintya/ptbxl-103"
 type Stage = Literal["preprocess", "gpu-check", "train", "evaluate"]
+_DEFAULT_ACCELERATOR = "NvidiaTeslaT4"
+_GPU_STAGES = frozenset({"preprocess", "gpu-check", "train"})
 _REF = re.compile(r"[a-z0-9][a-z0-9-]*/[a-z0-9][a-z0-9-]*")
 _VERSIONED_REF = re.compile(_REF.pattern + r"(?:/[1-9][0-9]*)?")
 _DIGEST = re.compile(r"[0-9a-f]{64}")
@@ -124,7 +126,7 @@ def stage_kernel(
     *,
     kernel: str,
     stage: Stage,
-    accelerator: str = "NvidiaTeslaT4",
+    accelerator: str = _DEFAULT_ACCELERATOR,
     source: str = "",
     cache_sha256: str = "",
     label_approval: str = "",
@@ -173,9 +175,11 @@ def stage_kernel(
         cwd=repo,
     )
     directory.mkdir(parents=True, exist_ok=True)
+    gpu_enabled = stage in _GPU_STAGES
     config = {
         "stage": stage,
         "commit": commit,
+        "requested_accelerator": accelerator if gpu_enabled else None,
         "source_sha256": sha256(archive).hexdigest(),
         "cache_sha256": cache_sha256,
         "label_approval": label_approval,
@@ -192,7 +196,7 @@ def stage_kernel(
         "language": "python",
         "kernel_type": "script",
         "is_private": True,
-        "enable_gpu": stage in {"gpu-check", "train"},
+        "enable_gpu": gpu_enabled,
         "enable_internet": True,
         "dataset_sources": [DATASET] if stage == "preprocess" else [],
         "kernel_sources": list(dict.fromkeys([source, run_source]))
@@ -203,7 +207,7 @@ def stage_kernel(
         "competition_sources": [],
         "model_sources": [],
     }
-    if metadata["enable_gpu"]:
+    if gpu_enabled:
         metadata["machine_shape"] = accelerator
     (directory / "entry.py").write_text(
         _SCRIPT.substitute(
@@ -235,7 +239,11 @@ def main() -> None:
         command.add_argument("--kernel", required=True)
         command.add_argument("--directory", type=Path, required=True)
         command.add_argument("--repo", type=Path, default=Path.cwd())
-        command.add_argument("--accelerator", default="NvidiaTeslaT4")
+        command.add_argument(
+            "--accelerator",
+            default=_DEFAULT_ACCELERATOR,
+            help="Kaggle GPU machine shape",
+        )
         command.add_argument("--source", default="")
         command.add_argument("--cache-sha256", default="")
         command.add_argument("--run-source", default="")
@@ -285,7 +293,7 @@ def main() -> None:
         )
         if args.action == "submit":
             command_args = ["kernels", "push", "-p", str(args.directory)]
-            if args.stage in {"gpu-check", "train"}:
+            if args.stage in _GPU_STAGES:
                 command_args += ["--accelerator", args.accelerator]
             cli(command_args)
     elif not _VERSIONED_REF.fullmatch(args.kernel):

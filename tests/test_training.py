@@ -114,7 +114,8 @@ def test_stage_kernel_is_private_and_does_not_submit(tmp_path: Path) -> None:
     assert archive_args[-4:] == ["src", "pyproject.toml", "uv.lock", ".python-version"]
     metadata = json.loads((tmp_path / "kernel-metadata.json").read_text())
     assert metadata["is_private"] is True
-    assert metadata["enable_gpu"] is False
+    assert metadata["enable_gpu"] is True
+    assert metadata["machine_shape"] == "NvidiaTeslaT4"
     assert metadata["dataset_sources"] == ["prinintya/ptbxl-103"]
     entry = (tmp_path / "entry.py").read_text()
     assert '["python", "install", "--install-dir", str(managed_dir),' in entry
@@ -124,6 +125,35 @@ def test_stage_kernel_is_private_and_does_not_submit(tmp_path: Path) -> None:
     assert "base.resolve() != python" in entry
     assert 'run([str(bin_dir / "vitrapulse-cache"),' in entry
     compile(entry, "entry.py", "exec")
+
+
+def test_preprocessing_submission_requests_t4(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "vitrapulse-kaggle",
+            "submit",
+            "preprocess",
+            "--kernel",
+            "owner/vp-data-v1",
+            "--directory",
+            str(tmp_path),
+        ],
+    )
+    with (
+        patch(
+            "vitrapulse.kaggle.subprocess.check_output",
+            side_effect=["a" * 40, b"archive"],
+        ),
+        patch("vitrapulse.kaggle.cli") as cli,
+    ):
+        kaggle_main()
+    cli.assert_called_once_with(
+        ["kernels", "push", "-p", str(tmp_path), "--accelerator", "NvidiaTeslaT4"]
+    )
 
 
 def test_kaggle_requires_an_explicit_launch_flag(
