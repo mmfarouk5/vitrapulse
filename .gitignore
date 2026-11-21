@@ -136,7 +136,7 @@ poetry.toml
 
 pyrightconfig.json
 
-data/
+/data/
 .env.*
 !.env.example
 models/
@@ -146,3 +146,4 @@ artifacts/
 *.pt
 *.pth
 *.safetensors
+mlruns/
