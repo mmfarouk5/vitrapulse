@@ -8,7 +8,7 @@ Install uv, then run from the repository root.
 
 ```bash
 uv python install
-uv sync --locked --group training --group kaggle --group export
+uv sync --locked --group training --group kaggle --group export --group service
 uv run --locked --no-sync vitrapulse --version
 uv run --locked --no-sync pytest
 ```

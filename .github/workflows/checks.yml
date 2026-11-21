@@ -20,7 +20,7 @@ jobs:
         with:
           version: "0.10.9"
       - run: uv python install
-      - run: uv sync --locked --group training --group kaggle --group export
+      - run: uv sync --locked --group training --group kaggle --group export --group service
       - name: Lint
         run: uv run --locked --no-sync ruff check .
       - name: Format

@@ -30,6 +30,15 @@ build-backend = "uv_build"
 [dependency-groups]
 serving = ["onnxruntime>=1.23,<2"]
 export = [{ include-group = "serving" }, "onnx>=1.20,<2"]
+service = [
+    { include-group = "serving" },
+    "boto3>=1.40,<2",
+    "fastapi>=0.130,<1",
+    "httpx>=0.28,<1",
+    "psycopg[binary]>=3.2,<4",
+    "pyjwt[crypto]>=2.11,<3",
+    "uvicorn>=0.40,<1",
+]
 training = [
     "alembic>=1.15,<2",
     "mlflow-skinny>=3.7,<4",
