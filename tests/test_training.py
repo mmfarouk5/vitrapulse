@@ -110,6 +110,7 @@ def test_stage_kernel_is_private_and_does_not_submit(tmp_path: Path) -> None:
             Path.cwd(), tmp_path, kernel="owner/vp-data-v1", stage="preprocess"
         )
     archive_args = source.call_args.args[0]
+    assert archive_args[:3] == ["git", "archive", "--format=tar.gz"]
     assert archive_args[-4:] == ["src", "pyproject.toml", "uv.lock", ".python-version"]
     metadata = json.loads((tmp_path / "kernel-metadata.json").read_text())
     assert metadata["is_private"] is True
@@ -168,7 +169,7 @@ def test_mlflow_records_failed_run_without_fitting(
             train(
                 cache,
                 output,
-                TrainingSettings(),
+                TrainingSettings(device="cpu"),
                 commit="a" * 40,
                 lock=lock,
                 label_approval="synthetic test",
