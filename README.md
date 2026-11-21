@@ -8,7 +8,7 @@ Install uv, then run from the repository root.
 
 ```bash
 uv python install
-uv sync --locked --group training --group kaggle
+uv sync --locked --group training --group kaggle --group export
 uv run --locked --no-sync vitrapulse --version
 uv run --locked --no-sync pytest
 ```
@@ -122,6 +122,26 @@ uv run --locked --group training vitrapulse-evaluate compare \
 ```
 
 The comparison aligns ECGs across candidates, splits validation by patient, and reports masked metrics. The quality policy JSON records `macro_auroc_floor`, `comparator_run_id`, and an ML/platform `approval` reference. A passing selection saves the development report and a fingerprinted `frozen.json` with seven thresholds. To generate the validation prediction artifact on Kaggle, use `vitrapulse-kaggle submit evaluate --run-evaluation` with the cache kernel, cache digest, training kernel as `--run-source`, and its exact `--run-sha256`.
+
+## Export and verify a serving package
+
+```bash
+uv run --locked --group training --group export vitrapulse-export \
+  --cache "$vp_cache" --run "$vp_run" --frozen artifacts/selection/frozen.json \
+  --policy "$vp_parity_policy" --workload "$vp_parity_workload" \
+  --version "$vp_version" --output artifacts/packages/"$vp_version"
+```
+
+The policy JSON records the approved `score_atol`, sorted `batch_sizes` including 1, and `approval` reference. The workload is a NumPy array of original 100 Hz mV traces with shape `(N, 12, 1000)`. The command prints the immutable package digest, saves parity evidence, and rejects a score outside tolerance or any flag mismatch. Keep the workload outside fold 10.
+
+When final evaluation is authorized, supply the exact package and frozen selection. Expect a versioned `final.json` report with per-class counts and metrics.
+
+```bash
+uv run --locked --group training --group export vitrapulse-evaluate final \
+  --run-final-evaluation --cache "$vp_cache" --run "$vp_run" \
+  --frozen artifacts/selection/frozen.json --package artifacts/packages/"$vp_version" \
+  --package-sha256 "$vp_package_sha256" --output artifacts/final
+```
 
 ## Contribute
 

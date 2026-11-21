@@ -350,6 +350,8 @@ def main() -> None:
         command.add_argument("--output", type=Path, required=True)
         if name == "final":
             command.add_argument("--frozen", type=Path, required=True)
+            command.add_argument("--package", type=Path, required=True)
+            command.add_argument("--package-sha256", required=True)
             command.add_argument(
                 "--run-final-evaluation", action="store_true", required=True
             )
@@ -389,6 +391,16 @@ def main() -> None:
         raise ValueError(
             "Final evaluation requires the matching frozen model and thresholds"
         )
+    from vitrapulse.serving import load_package
+
+    package = load_package(args.package, args.package_sha256)
+    if (
+        package.frozen_sha256 != sha256_file(args.frozen)
+        or package.thresholds != thresholds
+    ):
+        raise ValueError(
+            "Final evaluation requires the matching frozen serving package"
+        )
     predictions, provenance = predict(cache, args.run, "test")
     publish_artifact(
         args.output,
@@ -397,6 +409,7 @@ def main() -> None:
                 {
                     **provenance,
                     "frozen_sha256": sha256_file(args.frozen),
+                    "package_sha256": package.digest,
                     "metrics": calculate_metrics(predictions, thresholds),
                 }
             )

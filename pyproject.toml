@@ -20,6 +20,7 @@ vitrapulse-plot-preprocessing = "vitrapulse.data.preprocessing_review:main"
 vitrapulse-cache = "vitrapulse.data.cache:main"
 vitrapulse-train = "vitrapulse.training:main"
 vitrapulse-evaluate = "vitrapulse.evaluation:main"
+vitrapulse-export = "vitrapulse.export:main"
 vitrapulse-kaggle = "vitrapulse.kaggle:main"
 
 [build-system]
@@ -27,6 +28,8 @@ requires = ["uv_build>=0.10.9,<0.11.0"]
 build-backend = "uv_build"
 
 [dependency-groups]
+serving = ["onnxruntime>=1.23,<2"]
+export = [{ include-group = "serving" }, "onnx>=1.20,<2"]
 training = [
     "alembic>=1.15,<2",
     "mlflow-skinny>=3.7,<4",
