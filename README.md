@@ -43,6 +43,19 @@ The command prints a JSON summary with `ecg_count` of `21799` and `manifest_sha2
 
 The command reads the raw files in place. Missing files, checksum mismatches, invalid headers, and patient-fold conflicts cause a nonzero exit. The manifest is published only after all records pass.
 
+## Build patient splits and masked targets
+
+```bash
+uv run --locked vitrapulse-build-targets \
+  --data-dir data/raw \
+  --import-manifest data/processed/ptbxl-1.0.3/manifest-v1.json \
+  --output-dir data/processed/ptbxl-1.0.3/vp-7label-v1/targets-v1
+```
+
+Expect a JSON summary with `target_manifest_sha256` and four files in the output directory. `splits.json` assigns every recording by patient using training folds 1–8, validation fold 9, and final test fold 10. `targets.json` records seven binary values, seven known-label flags, and audit reasons. `class-counts.json` reports positives, negatives, and unknowns for both the retained and full cohorts. The full PTB-XL release has 21,799 assignments and 21,375 retained recordings under the [candidate VP-02 policy](docs/decisions/vp-02-ecg-label-rules.md).
+
+`manifest.json` pins the label order, input import, mapping version and fingerprint, target policy version, and output checksums. Downstream runs should call `vitrapulse.data.targets.load_targets` with the current import hash and record the returned target manifest hash. A changed mapping or policy invalidates older targets. Rebuild in a new version directory for changed inputs. Repeating the same command reuses byte-identical output. Baseline training requires clinical and data lead approval of VP-02.
+
 ## Contribute
 
 1. Use one branch and one pull request per VP task. Write scoped Conventional Commits such as `build(ci): add Python pull request checks`.

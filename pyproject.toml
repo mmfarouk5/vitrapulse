@@ -12,6 +12,7 @@ dependencies = [
 [project.scripts]
 vitrapulse = "vitrapulse:main"
 vitrapulse-import-ptbxl = "vitrapulse.data.ptbxl:main"
+vitrapulse-build-targets = "vitrapulse.data.targets:main"
 
 [build-system]
 requires = ["uv_build>=0.10.9,<0.11.0"]
