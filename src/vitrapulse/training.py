@@ -28,7 +28,7 @@ class TrainingSettings:
     epochs: int = 10
     batch_size: int = 64
     learning_rate: float = 1e-3
-    device: str = "cpu"
+    device: str = "cuda"
 
     def __post_init__(self) -> None:
         if (
