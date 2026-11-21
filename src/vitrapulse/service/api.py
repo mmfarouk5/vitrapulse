@@ -215,12 +215,29 @@ def create_app(
             .read_text(encoding="utf-8")
         )
 
+    @app.get("/clinician/review", response_class=HTMLResponse)
+    @app.get("/clinician/review/{recording_id}", response_class=HTMLResponse)
+    def clinician_page(
+        actor: Annotated[Actor, Depends(current_actor)],
+        recording_id: UUID | None = None,
+    ) -> HTMLResponse:
+        if actor.role != "clinician":
+            raise Missing
+        if recording_id is not None:
+            accessible_record(intake.db, actor, recording_id, clinical=True)
+        return HTMLResponse(
+            files("vitrapulse.service")
+            .joinpath("web/clinician.html")
+            .read_text(encoding="utf-8")
+        )
+
     @app.get("/ui-assets/{name}")
     def asset(name: str) -> Response:
         allowed = {
             "review.css": "text/css",
             "patient.js": "text/javascript",
             "waveform.js": "text/javascript",
+            "clinician.js": "text/javascript",
         }
         if name not in allowed:
             raise Missing
