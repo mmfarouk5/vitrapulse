@@ -1,0 +1,15 @@
+{
+  "title": "VitraPulse operations",
+  "uid": "vitrapulse-ops",
+  "schemaVersion": 41,
+  "tags": ["vitrapulse"],
+  "refresh": "30s",
+  "panels": [
+    {"id": 1, "title": "Intake reservations without a verified upload", "type": "timeseries", "gridPos": {"x": 0, "y": 0, "w": 12, "h": 8}, "targets": [{"expr": "vitrapulse_unfinished_uploads", "refId": "A"}]},
+    {"id": 2, "title": "Oldest queued recording (seconds)", "type": "timeseries", "gridPos": {"x": 12, "y": 0, "w": 12, "h": 8}, "targets": [{"expr": "vitrapulse_max_queue_age_seconds", "refId": "A"}]},
+    {"id": 3, "title": "Saved result latency p95 (seconds)", "type": "timeseries", "gridPos": {"x": 0, "y": 8, "w": 12, "h": 8}, "targets": [{"expr": "vitrapulse_result_p95_seconds", "refId": "A"}]},
+    {"id": 4, "title": "Review and hospital delivery backlog", "type": "timeseries", "gridPos": {"x": 12, "y": 8, "w": 12, "h": 8}, "targets": [{"expr": "vitrapulse_review_backlog", "legendFormat": "Review", "refId": "A"}, {"expr": "vitrapulse_delivery_backlog", "legendFormat": "Delivery", "refId": "B"}]},
+    {"id": 5, "title": "API CPU consumption", "type": "timeseries", "gridPos": {"x": 0, "y": 16, "w": 12, "h": 8}, "targets": [{"expr": "rate(vitrapulse_process_cpu_seconds_total[5m])", "refId": "A"}]},
+    {"id": 6, "title": "API memory (bytes)", "type": "timeseries", "gridPos": {"x": 12, "y": 16, "w": 12, "h": 8}, "targets": [{"expr": "vitrapulse_container_memory_bytes", "refId": "A"}]}
+  ]
+}

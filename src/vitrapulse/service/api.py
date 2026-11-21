@@ -23,6 +23,7 @@ from vitrapulse.service.intake import (
     accessible_record,
 )
 from vitrapulse.service.jobs import read_trace
+from vitrapulse.service.metrics import exposition
 from vitrapulse.service.observability import stage
 from vitrapulse.service.reviews import Reviews, SignInput
 from vitrapulse.service.storage import Row
@@ -125,6 +126,12 @@ def create_app(
         except Exception:  # noqa: BLE001 - readiness converts dependency failures to a safe 503
             raise HTTPException(503, "Intake dependencies unavailable") from None
         return {"status": "ready"}
+
+    @app.get("/metrics")
+    def metrics(actor: Annotated[Actor, Depends(current_actor)]) -> Response:
+        if actor.role != "operations":
+            raise Missing
+        return Response(exposition(intake.db), media_type="text/plain; version=0.0.4")
 
     @app.post("/recordings", status_code=202)
     def post_recording(
