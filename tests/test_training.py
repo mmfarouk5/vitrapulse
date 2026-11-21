@@ -116,7 +116,10 @@ def test_stage_kernel_is_private_and_does_not_submit(tmp_path: Path) -> None:
     assert metadata["is_private"] is True
     assert metadata["enable_gpu"] is False
     assert metadata["dataset_sources"] == ["prinintya/ptbxl-103"]
-    compile((tmp_path / "entry.py").read_text(), "entry.py", "exec")
+    entry = (tmp_path / "entry.py").read_text()
+    assert '["sync", "--managed-python",' in entry
+    assert '["run", "--managed-python",' in entry
+    compile(entry, "entry.py", "exec")
 
 
 def test_kaggle_requires_an_explicit_launch_flag(

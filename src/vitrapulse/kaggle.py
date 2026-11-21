@@ -58,8 +58,9 @@ with tempfile.TemporaryDirectory(prefix="vitrapulse-") as work:
     run(uv + ["python", "install", "3.13"], root)
     stage = CONFIG["stage"]
     groups = ["--group", "training"] if stage != "preprocess" else []
-    run(uv + ["sync", "--locked", "--no-dev", *groups], root)
-    command = uv + ["run", "--project", str(root), "--locked", "--no-sync"]
+    # Use the downloaded interpreter so Kaggle's system startup hook stays outside the venv.
+    run(uv + ["sync", "--managed-python", "--locked", "--no-dev", *groups], root)
+    command = uv + ["run", "--managed-python", "--project", str(root), "--locked", "--no-sync"]
     os.environ["CUBLAS_WORKSPACE_CONFIG"] = ":4096:8"
     if stage == "gpu-check":
         run(command + ["python", "-c",
