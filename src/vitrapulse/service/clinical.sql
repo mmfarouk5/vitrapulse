@@ -14,6 +14,7 @@ CREATE TABLE IF NOT EXISTS vp_recordings (
     release_sha256 text NOT NULL,
     correlation_id uuid NOT NULL,
     created_at timestamptz NOT NULL DEFAULT now(),
+    reconcile_after timestamptz NOT NULL DEFAULT now(),
     UNIQUE (owner_sub, idempotency_key)
 );
 
@@ -39,6 +40,7 @@ CREATE TABLE IF NOT EXISTS vp_results (
     flags jsonb NOT NULL,
     thresholds jsonb NOT NULL,
     quality jsonb NOT NULL,
+    signal_rms_mv double precision NOT NULL,
     saved_at timestamptz NOT NULL DEFAULT now()
 );
 

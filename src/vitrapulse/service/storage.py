@@ -13,6 +13,15 @@ import psycopg
 from botocore.exceptions import ClientError  # type: ignore[import-untyped]
 from psycopg.rows import dict_row
 
+_WAVEFORM_HEADER = {
+    "format": "vp-ecg-f32le-v1",
+    "sampling-rate": "100",
+    "unit": "mV",
+    "lead-count": "12",
+    "samples-per-lead": "1000",
+}
+
+
 type Row = dict[str, Any]
 type Connection = psycopg.Connection[Row]
 
@@ -78,6 +87,7 @@ class S3Waveforms:
             Key=key,
             Body=payload,
             ContentType="application/octet-stream",
+            Metadata=_WAVEFORM_HEADER,
             ServerSideEncryption="aws:kms",
             SSEKMSKeyId=self.kms_key,
             ChecksumSHA256=base64.b64encode(bytes.fromhex(digest)).decode(),
@@ -107,7 +117,12 @@ class S3Waveforms:
             payload: bytes = body.read(49_000)
         finally:
             body.close()
-        if doc.get("VersionId") != version or sha256(payload).hexdigest() != digest:
+        if (
+            doc.get("VersionId") != version
+            or doc.get("Metadata") != _WAVEFORM_HEADER
+            or len(payload) != 48_000
+            or sha256(payload).hexdigest() != digest
+        ):
             raise RuntimeError("waveform_checksum_or_version_mismatch")
         return payload
 

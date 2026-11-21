@@ -35,6 +35,7 @@ service = [
     "boto3>=1.40,<2",
     "fastapi>=0.130,<1",
     "httpx>=0.28,<1",
+    "opentelemetry-exporter-otlp-proto-http>=1.36,<2",
     "psycopg[binary]>=3.2,<4",
     "pyjwt[crypto]>=2.11,<3",
     "uvicorn>=0.40,<1",
@@ -46,6 +47,9 @@ training = [
 ]
 kaggle = ["kaggle>=2.2.5,<3", "six>=1.17,<2"]
 dev = [
+    { include-group = "training" },
+    { include-group = "export" },
+    { include-group = "service" },
     "mypy>=2.4.1",
     "pre-commit>=4.7.0",
     "pytest>=9.2.0",

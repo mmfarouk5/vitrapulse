@@ -47,7 +47,11 @@ def test_private_versioned_waveforms_verify_both_bytes_and_version() -> None:
     assert client.put_object.call_args.kwargs["ServerSideEncryption"] == "aws:kms"
     body = Mock()
     body.read.return_value = payload
-    client.get_object.return_value = {"VersionId": "1", "Body": body}
+    client.get_object.return_value = {
+        "VersionId": "1",
+        "Body": body,
+        "Metadata": client.put_object.call_args.kwargs["Metadata"],
+    }
     assert storage.read("k", "1", digest) == payload
     body.close.assert_called_once()
     with pytest.raises(RuntimeError, match="checksum_or_version"):
