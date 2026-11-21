@@ -56,6 +56,29 @@ Expect a JSON summary with `target_manifest_sha256` and four files in the output
 
 `manifest.json` pins the label order, input import, mapping version and fingerprint, target policy version, and output checksums. Downstream runs should call `vitrapulse.data.targets.load_targets` with the current import hash and record the returned target manifest hash. A changed mapping or policy invalidates older targets. Rebuild in a new version directory for changed inputs. Repeating the same command reuses byte-identical output. Baseline training requires clinical and data lead approval of VP-02.
 
+## Compare ECG preprocessing
+
+```bash
+vp_dataset=data/processed/ptbxl-1.0.3/vp-7label-v1
+uv run --locked vitrapulse-build-preprocessing \
+  --data-dir data/raw \
+  --import-manifest data/processed/ptbxl-1.0.3/manifest-v1.json \
+  --target-dir "$vp_dataset/targets-v1" \
+  --output-dir "$vp_dataset/preprocessing-v1"
+uv run --locked vitrapulse-plot-preprocessing \
+  --data-dir data/raw \
+  --import-manifest data/processed/ptbxl-1.0.3/manifest-v1.json \
+  --target-dir "$vp_dataset/targets-v1" \
+  --preprocessing-dir "$vp_dataset/preprocessing-v1" \
+  --output-dir "$vp_dataset/preprocessing-v1-review"
+```
+
+The build prints `preprocessing_manifest_sha256` after it verifies both waveform files at each rate for all 21,799 ECGs. It saves `manifest.json`, `quality.json` and `comparison.json`. The plot command writes paired raw/filtered training examples as PNGs with 12 leads at 100 and 500 Hz. Pass `--ecg-id` for a specific retained training ECG and `--seconds 2` for a two-second view.
+
+The versioned variants reference the original WFDB pairs and compute samples on demand. Use `vitrapulse.data.preprocessing.load_preprocessing` to select ECG IDs by split and variant, read lead-by-sample arrays in mV, and apply the stored per-rate, per-variant training normalization. The dataset exposes targets, known-label masks and the preprocessing manifest hash for run provenance. The comparison reports physical and normalized summaries on training and validation. Test fold data is used only for quality and cohort accounting here.
+
+The [VP-07 review notes](docs/decisions/vp-07-ecg-preprocessing.md) record the candidate filter, quality settings and approval owners. Flagged records remain eligible under the current quality policy.
+
 ## Contribute
 
 1. Use one branch and one pull request per VP task. Write scoped Conventional Commits such as `build(ci): add Python pull request checks`.
