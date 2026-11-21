@@ -40,13 +40,13 @@ inputs = pathlib.Path("/kaggle/input")
 def run(args, cwd):
     subprocess.run(args, cwd=cwd, check=True)
 
-def matching_file(name, digest):
+def matching_file(pattern, digest):
     matches = [
-        path for path in inputs.rglob(name)
-        if hashlib.sha256(path.read_bytes()).hexdigest() == digest
+        path for path in inputs.rglob(pattern)
+        if path.is_file() and hashlib.sha256(path.read_bytes()).hexdigest() == digest
     ]
     if len(matches) != 1:
-        raise RuntimeError(f"Expected exactly one input {name} with the requested digest")
+        raise RuntimeError(f"Expected exactly one input {pattern} with the requested digest")
     return matches[0]
 
 with tempfile.TemporaryDirectory(prefix="vitrapulse-") as work:
@@ -89,7 +89,7 @@ with tempfile.TemporaryDirectory(prefix="vitrapulse-") as work:
             + (["--comparison"] if CONFIG["comparison"] else []), output)
     else:
         cache = matching_file("cache.json", CONFIG["cache_sha256"])
-        run_doc = matching_file("run.json", CONFIG["run_sha256"])
+        run_doc = matching_file("runs/*/run.json", CONFIG["run_sha256"])
         run(command + ["vitrapulse-evaluate", "predict-validation", "--cache", str(cache.parent),
             "--run", str(run_doc.parent), "--output", str(output / "validation-predictions.npz")], root)
 (output / "kaggle-run.json").write_text(json.dumps(CONFIG, sort_keys=True) + "\\n")
