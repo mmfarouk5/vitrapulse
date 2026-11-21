@@ -13,14 +13,30 @@ jobs:
   checks:
     name: Python checks
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
+    env:
+      VP_TEST_DATABASE_DSN: "host=localhost port=5432 user=vp_test password=vp_test dbname=vp_test_ci"
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: vp_test
+          POSTGRES_PASSWORD: vp_test
+          POSTGRES_DB: vp_test_ci
+        options: >-
+          --health-cmd "pg_isready -U vp_test -d vp_test_ci"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+        ports:
+          - 5432:5432
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
         with:
           version: "0.10.9"
       - run: uv python install
-      - run: uv sync --locked --group training --group kaggle --group export --group service
+      - run: uv sync --locked --group kaggle
       - name: Lint
         run: uv run --locked --no-sync ruff check .
       - name: Format
@@ -31,3 +47,5 @@ jobs:
         run: uv run --locked --no-sync pytest -m 'not integration'
       - name: Integration tests
         run: uv run --locked --no-sync pytest -m integration
+      - name: Build service image
+        run: docker build --build-arg VP_GIT_COMMIT="$GITHUB_SHA" -t vitrapulse:ci .
