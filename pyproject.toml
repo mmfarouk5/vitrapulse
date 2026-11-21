@@ -4,10 +4,14 @@ version = "0.1.0"
 description = "An AI-Powered Remote Cardiac Monitoring Platform"
 
 requires-python = ">=3.13"
-dependencies = []
+dependencies = [
+    "numpy>=2.2,<3",
+    "wfdb>=4.3.1,<5",
+]
 
 [project.scripts]
 vitrapulse = "vitrapulse:main"
+vitrapulse-import-ptbxl = "vitrapulse.data.ptbxl:main"
 
 [build-system]
 requires = ["uv_build>=0.10.9,<0.11.0"]
