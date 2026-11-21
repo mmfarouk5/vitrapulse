@@ -24,6 +24,7 @@ vitrapulse-export = "vitrapulse.export:main"
 vitrapulse-kaggle = "vitrapulse.kaggle:main"
 vitrapulse-service = "vitrapulse.service.runtime:main"
 vitrapulse-monitor = "vitrapulse.service.drift:main"
+vitrapulse-ops = "vitrapulse.service.operations:main"
 
 [build-system]
 requires = ["uv_build>=0.10.9,<0.11.0"]
