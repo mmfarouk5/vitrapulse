@@ -91,6 +91,7 @@ def train(
     if settings.device == "cuda" and not torch.cuda.is_available():
         raise RuntimeError("CUDA was explicitly requested but is unavailable")
 
+    output.mkdir(parents=True, exist_ok=True)
     random.seed(settings.seed)
     np.random.seed(settings.seed % (2**32))
     torch.manual_seed(settings.seed)
@@ -171,7 +172,6 @@ def train(
             "validation_masked_bce": validation_loss,
             "validation_known_labels": denominator,
         }
-        output.mkdir(parents=True, exist_ok=True)
         destination = output / run_id
         with TemporaryDirectory(dir=output) as work:
             stage = Path(work) / "run"
