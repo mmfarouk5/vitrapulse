@@ -128,3 +128,50 @@ with the commands below. The release comparison needs the two CSVs and
 uv run pytest -q tests/test_signals.py
 VITRAPULSE_PTBXL_ROOT=data/raw uv run pytest -q -s tests/test_waveform_release.py
 ```
+
+## Build the 100 Hz preprocessing index (T05)
+
+Use the directory containing both PTB-XL 1.0.3 CSVs and `records100/`.
+
+```sh
+uv run python -m vitrapulse.preprocess --dataset-root data/raw
+```
+
+The command applies the T03 label policy and T04 signal preparation to every
+ECG. It checks the statement dictionary and compares the original and
+label-eligible split counts with the EDA totals before publishing under
+`data/processed/ptbxl-1.0.3/t05-100hz-v1/`. Use `--output-dir` to choose
+another destination.
+
+| File | Contents |
+| --- | --- |
+| `index.jsonl` | One row per ECG, ordered by ECG ID. Includes patient, fold, split, source WFDB paths, source likelihoods, labels, masks, versions, quality flags and eligibility decisions. |
+| `signals.f32` | Packed little-endian float32 samples in mV for every ECG eligible for scoring. Each index row's zero-based `signal_row` locates its `[12, 1000]` array. |
+| `manifest.json` | Source and output SHA-256 checksums, signal shape and lead order, label order, and aggregate counts by split and exclusion reason. |
+
+`exclusion_reason` records the label decision. A fully masked ECG can still
+have a prepared signal. A waveform decision of `manual_review` or
+`unreadable` gives a null signal path and row. Quality flags name affected
+leads and indicate whether they block scoring. Select `supervised_eligible`
+within the desired split for labeled training or evaluation.
+
+The verified full release produced the following counts.
+
+| Split | Indexed | Label-eligible | Scorable waveforms | Supervised inputs |
+| --- | ---: | ---: | ---: | ---: |
+| Train | 17,418 | 17,073 | 17,417 | 17,072 |
+| Validation | 2,183 | 2,145 | 2,183 | 2,145 |
+| Test | 2,198 | 2,157 | 2,198 | 2,157 |
+
+Across the release, 411 ECGs had no mapped diagnosis and 13 had only
+unknown likelihoods. One training ECG had a constant lead and required
+manual review. All 204 ECGs with advisory clipping flags remained scorable.
+
+A run writes to a temporary sibling directory and publishes the completed
+directory with one rename. Repeating the command rebuilds the dataset and
+checks it against the published manifest and file hashes. Changed outputs
+require a new destination. Progress logs contain aggregate counts and a run ID.
+
+Run the six-ECG synthetic fixture and interruption checks with
+`uv run pytest -q tests/test_preprocess.py`. The fixture exercises the same
+command with `--fixture --output-dir PATH` and only generates 100 Hz WFDB pairs.
