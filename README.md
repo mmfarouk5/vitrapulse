@@ -175,3 +175,53 @@ require a new destination. Progress logs contain aggregate counts and a run ID.
 Run the six-ECG synthetic fixture and interruption checks with
 `uv run pytest -q tests/test_preprocess.py`. The fixture exercises the same
 command with `--fixture --output-dir PATH` and only generates 100 Hz WFDB pairs.
+
+## Run the review workflow (T06–T17)
+
+The local build uses the installed Python package, PostgreSQL 16 and a private
+S3-compatible RustFS bucket. Run these commands from the repository root with
+Docker Compose and uv installed. Use synthetic recordings and fixture weights
+for this milestone.
+
+```sh
+uv sync --locked
+export VP_LOCAL_PASSWORD="$(python3 -c 'import secrets; print(secrets.token_hex(24))')"
+. ./scripts/local-env.sh
+docker compose up -d --wait
+uv run python -m vitrapulse.service init --fixture-bundle
+uv run python -m vitrapulse.service user doctor
+uv run python -m vitrapulse.service user patient
+uv run python -m vitrapulse.service assign PATIENT_UUID DOCTOR_UUID
+uv run uvicorn vitrapulse.service.api:create_app --factory --no-access-log --host 127.0.0.1 --port 8000
+```
+
+Keep the password for the lifetime of the local volumes. Each user command prints
+that account’s ID and a newly generated access token to the provisioning terminal.
+Use separate browser sessions at `http://127.0.0.1:8000` for the two roles.
+Run `uv run python -m vitrapulse.service worker` in another terminal with the
+same environment. Add `--once` for one queued job or `--paused` to demonstrate
+manual review with scoring paused. The database records private object keys and
+checksums, the model bundle digest, clinical access events and signed versions.
+A client can reuse its UUID `Idempotency-Key` header to resume an interrupted
+upload. A worker crash releases its transaction lock for the next worker.
+
+Run the service and browser acceptance checks against disposable Docker volumes
+with these commands. On macOS, tests can use installed Google Chrome. On Linux
+install the Playwright browser first.
+
+```sh
+uv run playwright install --with-deps chromium
+./scripts/test-workflow.sh -q tests/test_review_workflow.py tests/test_browser.py
+```
+
+The script starts a fresh database and object store on ephemeral loopback ports,
+runs the tests and removes its own containers and volumes. For the local demo,
+`docker compose down` stops the services and keeps the data.
+
+Patient uploads accept paired WFDB files. The worker scores native 100 Hz
+inputs that pass signal checks. Readable 500 Hz patient recordings go to
+manual review at their original rate while the paired-release discrepancy is
+under review. CSV and DICOM adapters are available for device qualification.
+
+[Model, evaluation and Kaggle commands](docs/model.md) ·
+[Device and attribution checks](docs/waveforms.md)
