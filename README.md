@@ -59,3 +59,43 @@ keyed by integer ECG ID and the statement dictionary keyed by SCP code. Each
 record keeps the original SCP annotations and both relative WFDB paths.
 The reader checks that each path identifies the row’s ECG at the specified
 rate. Only the two CSVs are needed for this check.
+
+## Prepare a 100 Hz WFDB recording (T04)
+
+```python
+from pathlib import Path
+
+from vitrapulse.ptbxl import read_metadata
+from vitrapulse.waveforms import prepare_ptbxl_record
+
+root = Path("data/raw")
+record = read_metadata(root).records[1]
+result = prepare_ptbxl_record(root, record)
+```
+
+`prepare_ptbxl_record` opens the local `.hea` and `.dat` named by
+`record.filename_lr`. For a local upload, call
+`vitrapulse.signals.prepare_signal(vitrapulse.waveforms.read_wfdb(path))`
+with the record stem or the path to either member of the pair.
+
+`result.original` preserves each channel's samples, source name, units, rate
+and skew in acquisition order. For an eligible recording, `result.decision`
+is `score` and `result.model_input_mv` is a separate float32 array with shape
+`[12, 1000]` in I, II, III, aVR, aVL, aVF, V1–V6 order. The conversion
+uses the header gain and baseline, then converts V, mV or microvolts to mV.
+
+A readable recording receives `manual_review` and a model input of `None`
+for unsupported timing, skew, missing or ambiguous leads, unknown units,
+missing calibration, missing samples or a constant lead. Each quality flag names the
+reason, affected leads and whether it blocks scoring. The `possible_clipping`
+flag is advisory. Five consecutive samples at a nonconstant lead's minimum
+or maximum trigger it. A missing pair member raises `FileNotFoundError`.
+
+Run the synthetic acceptance checks and the optional full-release comparison
+with the commands below. The release comparison needs the two CSVs and
+`records100/`.
+
+```sh
+uv run pytest -q tests/test_signals.py
+VITRAPULSE_PTBXL_ROOT=data/raw uv run pytest -q -s tests/test_waveform_release.py
+```
