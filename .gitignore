@@ -177,3 +177,4 @@ poetry.toml
 pyrightconfig.json
 
 /data
+/artifacts
