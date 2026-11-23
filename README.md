@@ -60,6 +60,35 @@ record keeps the original SCP annotations and both relative WFDB paths.
 The reader checks that each path identifies the row’s ECG at the specified
 rate. Only the two CSVs are needed for this check.
 
+## Build and audit the diagnostic labels (T03)
+
+Run the version 1 mapper on the same two release tables.
+
+```sh
+uv run python -m vitrapulse.label_audit --dataset-root data/raw
+```
+
+The command checks the full-release counts and dictionary SHA-256, prints an
+aggregate JSON report, and writes one row per ECG to
+`data/processed/ptbxl-1.0.3/t03-labels-v1.jsonl`. Use `--audit-index PATH`
+to choose the output file. Unknown codes, dictionary changes or count
+mismatches require review and return a nonzero exit status. A failed audit
+preserves the last successful index.
+
+Each row keeps the source codes and likelihoods, listed targets, labels, mask,
+overlap flag, exclusion reason, split and mapping version. The seven positions
+are `NORM`, `MI`, `ISCHEMIA`, `STTC`, `BBB`, `OTHER_CD`, `HYP`.
+A positive likelihood on any supporting diagnostic statement makes the target
+positive. Zero-only evidence masks that target. On a retained ECG, an unlisted
+target has label 0 and mask 1. A row with no mapped diagnosis or only zero
+likelihoods for mapped diagnoses has an all-zero mask. Mask 0 excludes that
+entry from loss and metrics. The overlap flag counts a listed `NORM` alongside
+another mapped target even when its likelihood is unknown.
+
+For package callers, build the code lookup once with
+`vitrapulse.labels.statement_targets(metadata.statements)`, then pass it and
+each record's annotations to `map_labels(record.scp_codes, targets)`.
+
 ## Prepare a 100 Hz WFDB recording (T04)
 
 ```python
