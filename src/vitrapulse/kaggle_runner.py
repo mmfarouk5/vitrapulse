@@ -1,0 +1,162 @@
+"""Entrypoint shared by the staged T4 script and its offline CPU fixture."""
+
+import argparse
+import csv
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+
+def synthetic_release(root: Path) -> None:
+    import numpy as np
+    import wfdb
+
+    from vitrapulse.signals import LEAD_ORDER
+
+    directory = root / "records100/00000"
+    directory.mkdir(parents=True)
+    (root / "scp_statements.csv").write_text(
+        ",diagnostic,diagnostic_class,diagnostic_subclass\n"
+        "NORM,1,NORM,NORM\nMI,1,MI,AMI\n"
+    )
+    with (root / "ptbxl_database.csv").open("w", newline="") as stream:
+        writer = csv.writer(stream)
+        writer.writerow(
+            [
+                "ecg_id",
+                "patient_id",
+                "strat_fold",
+                "filename_lr",
+                "filename_hr",
+                "scp_codes",
+            ]
+        )
+        for ecg_id, fold in enumerate((1, 2, 9, 9, 10, 10), 1):
+            stem = f"{ecg_id:05d}_lr"
+            code = "MI" if ecg_id % 2 else "NORM"
+            writer.writerow(
+                [
+                    ecg_id,
+                    ecg_id,
+                    fold,
+                    f"records100/00000/{stem}",
+                    f"records500/00000/{ecg_id:05d}_hr",
+                    str({code: 100}),
+                ]
+            )
+            phase = np.arange(1000)[:, None] * (0.024 + 0.001 * ecg_id)
+            signal = np.rint(1000 * np.sin(phase + np.arange(12)[None, :] / 20)).astype(
+                "int16"
+            )
+            wfdb.wrsamp(
+                stem,
+                fs=100,
+                units=["mV"] * 12,
+                sig_name=list(LEAD_ORDER),
+                fmt=["16"] * 12,
+                adc_gain=[1000.0] * 12,
+                baseline=[0] * 12,
+                d_signal=signal,
+                write_dir=str(directory),
+            )
+
+
+def commands(raw, processed, output, *, fixture, revision, epochs):
+    prep = [
+        "-m",
+        "vitrapulse.preprocess",
+        "--dataset-root",
+        str(raw),
+        "--output-dir",
+        str(processed),
+    ]
+    if fixture:
+        prep.append("--fixture")
+    return [
+        prep,
+        [
+            "-m",
+            "vitrapulse.train",
+            "--dataset",
+            str(processed),
+            "--output",
+            str(output),
+            "--device",
+            "cpu" if fixture else "cuda",
+            "--epochs",
+            str(epochs),
+            "--code-revision",
+            revision,
+        ],
+        [
+            "-m",
+            "vitrapulse.evaluation",
+            "validate",
+            "--dataset",
+            str(processed),
+            "--checkpoint",
+            str(output / "checkpoint.pt"),
+            "--output",
+            str(output),
+        ],
+    ]
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--fixture", action="store_true")
+    parser.add_argument("--output", type=Path, default=Path("/kaggle/working"))
+    parser.add_argument("--dataset-root", type=Path)
+    parser.add_argument("--code-revision", required=True)
+    parser.add_argument("--epochs", type=int, required=True)
+    args = parser.parse_args()
+    if args.epochs < 1 or (args.fixture and args.dataset_root):
+        parser.error("Choose positive epochs and only one data source")
+    output = args.output.resolve()
+    output.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory() as workspace:
+        work = Path(workspace)
+        if args.fixture:
+            raw = work / "fixture"
+            synthetic_release(raw)
+        elif args.dataset_root:
+            raw = args.dataset_root.resolve()
+        else:
+            databases = sorted(Path("/kaggle/input").rglob("ptbxl_database.csv"))
+            if len(databases) != 1:
+                parser.error("Expected one mounted release; specify --dataset-root")
+            raw = databases[0].parent
+        stages = commands(
+            raw,
+            work / "processed",
+            output,
+            fixture=args.fixture,
+            revision=args.code_revision,
+            epochs=args.epochs,
+        )
+        env = os.environ.copy()
+        if args.fixture:
+            env["OMP_NUM_THREADS"] = "1"
+        with (output / "train.jsonl").open("w") as log:
+            for command in stages:
+                # Each child uses the package JSON logger. stderr stays on stderr.
+                with subprocess.Popen(
+                    [sys.executable, *command],
+                    env=env,
+                    text=True,
+                    stdout=subprocess.PIPE,
+                ) as child:
+                    for line in child.stdout:
+                        event = json.loads(line)
+                        print(line, end="", flush=True)
+                        log.write(json.dumps(event, allow_nan=False) + "\n")
+                        log.flush()
+                    if child.wait():
+                        raise SystemExit(f"Failed job stage: {command[1]}")
+
+
+if __name__ == "__main__":
+    main()

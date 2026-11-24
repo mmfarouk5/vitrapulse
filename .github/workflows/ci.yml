@@ -8,6 +8,9 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
+    env:
+      OMP_NUM_THREADS: 1
+      MKL_NUM_THREADS: 1
     steps:
       - uses: actions/checkout@v6
       - uses: astral-sh/setup-uv@v7
@@ -16,3 +19,5 @@ jobs:
       - run: uv sync --locked
       - run: uv run pytest
       - run: uv run pre-commit run --all-files
+      - run: uv run playwright install --with-deps chromium
+      - run: ./scripts/test-workflow.sh -q tests/test_review_workflow.py tests/test_browser.py

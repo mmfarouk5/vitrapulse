@@ -1,0 +1,213 @@
+"""Exercise the installed web app over HTTP with isolated patient and doctor sessions."""
+
+import os
+from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
+
+import pytest
+from playwright.sync_api import Browser, Page, expect, sync_playwright
+
+
+@pytest.fixture
+def browser(live_workflow):
+    with sync_playwright() as playwright:
+        executable = os.getenv("VITRAPULSE_CHROMIUM")
+        mac_chrome = Path(
+            "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+        )
+        if not executable and mac_chrome.is_file():
+            executable = str(mac_chrome)
+        instance = playwright.chromium.launch(executable_path=executable, headless=True)
+        try:
+            yield instance
+        finally:
+            instance.close()
+
+
+def sign_in(browser: Browser, workflow: dict, identity: str) -> Page:
+    page = browser.new_page()
+    page.set_default_timeout(15000)
+    page.goto(workflow["base_url"])
+    page.get_by_label("Access token").fill(workflow["tokens"][identity])
+    page.get_by_role("button", name="Sign in").click()
+    heading = (
+        "My recordings" if identity.startswith("patient") else "Assigned recordings"
+    )
+    expect(page.get_by_role("heading", name=heading)).to_be_visible()
+    return page
+
+
+def upload(page: Page, files: list[Path]) -> str:
+    page.get_by_label("Recording files").set_input_files(files)
+    page.get_by_role("button", name="Upload recording").click()
+    expect(page.get_by_role("heading", name="Received", exact=True)).to_be_visible()
+    return parse_qs(urlsplit(page.url).query)["recording"][0]
+
+
+def view_case(page: Page, recording: str) -> None:
+    page.get_by_role("button", name="Refresh").click()
+    page.get_by_role("link", name=f"ECG {recording}").click()
+    expect(page.get_by_role("img")).to_have_count(12)
+    expect(page.get_by_role("button", name="Show scores")).to_be_enabled()
+
+
+def payload_keys(payload):
+    if isinstance(payload, dict):
+        for key, item in payload.items():
+            yield key
+            yield from payload_keys(item)
+    elif isinstance(payload, list):
+        for item in payload:
+            yield from payload_keys(item)
+
+
+def test_browser_release_with_original_and_explanation(live_workflow, browser):
+    patient = sign_in(browser, live_workflow, "patient")
+    doctor = sign_in(browser, live_workflow, "doctor")
+    patient_packets = []
+
+    def capture(response):
+        if urlsplit(response.url).path.startswith("/api/"):
+            patient_packets.append((urlsplit(response.url).path, response.json()))
+
+    patient.on("response", capture)
+    recording = upload(patient, live_workflow["files"])
+    live_workflow["work"]()
+    patient.get_by_role("button", name="Refresh").click()
+    expect(patient.get_by_role("heading", name="Waiting for doctor")).to_be_visible()
+
+    doctor_paths = []
+    doctor.on("request", lambda req: doctor_paths.append(urlsplit(req.url).path))
+    view_case(doctor, recording)
+    for lead in ("I", "II", "III", "V1", "V6"):
+        expect(
+            doctor.get_by_role("img", name=f"Original lead {lead},", exact=False)
+        ).to_be_visible()
+    expect(doctor.locator("figcaption").first).to_contain_text("100 Hz")
+    doctor.get_by_label("Time window").select_option("2")
+    doctor.get_by_label("Start time").fill("1")
+    doctor.get_by_label("Voltage per division").select_option("2")
+    expect(doctor.locator("#axes")).to_contain_text("1.00–3.00 s")
+    expect(doctor.locator("#axes")).to_contain_text("2 mV/div")
+    assert not any(path.endswith(("/scores", "/explanations")) for path in doctor_paths)
+    doctor.get_by_role("button", name="Show scores").click()
+    expect(doctor.get_by_role("table", name="Model scores")).to_be_visible()
+    assert doctor.locator("td.flagged").count() >= 2
+    originals = doctor.locator("canvas").evaluate_all(
+        "(canvases) => canvases.map(c => c.toDataURL())"
+    )
+    doctor.get_by_label("Target to explain").select_option("MI")
+    doctor.get_by_role("button", name="Explain this score").click()
+    expect(doctor.get_by_text("MI attribution", exact=False)).to_be_visible(
+        timeout=30000
+    )
+    overlays = doctor.locator("canvas").evaluate_all(
+        "(canvases) => canvases.map(c => c.toDataURL())"
+    )
+    assert overlays != originals
+    doctor.get_by_role("button", name="Hide overlay").click()
+    assert originals == doctor.locator("canvas").evaluate_all(
+        "(canvases) => canvases.map(c => c.toDataURL())"
+    )
+
+    doctor.get_by_label("Findings", exact=True).fill("Private fixture draft")
+    doctor.get_by_role("button", name="Save draft").click()
+    expect(doctor.get_by_text("Draft saved.")).to_be_visible()
+    patient.get_by_role("button", name="Refresh").click()
+    expect(patient.get_by_role("button", name="Open signed report")).to_have_count(0)
+    expect(patient.get_by_text("Private fixture draft")).to_have_count(0)
+    assert patient_packets
+    forbidden = {
+        "findings",
+        "draft",
+        "scores",
+        "predictions",
+        "explanations",
+        "quality",
+        "thresholds",
+        "logits",
+        "overlay",
+    }
+    for path, payload in patient_packets:
+        assert forbidden.isdisjoint(payload_keys(payload))
+        assert not path.endswith(
+            ("/draft", "/scores", "/original", "/explanations", "/report")
+        )
+        assert "Private fixture draft" not in str(payload)
+
+    doctor.get_by_label("Findings", exact=True).fill(
+        "Signed synthetic observation outside the target list."
+    )
+    doctor.get_by_role("button", name="Sign and release").click()
+    expect(doctor.get_by_text("Signed report released", exact=False)).to_be_visible()
+    patient.get_by_role("button", name="Refresh").click()
+    expect(patient.get_by_role("heading", name="Report ready")).to_be_visible()
+    patient.get_by_role("button", name="Open signed report").click()
+    expect(
+        patient.get_by_text("Signed synthetic observation outside the target list.")
+    ).to_be_visible()
+
+    # A second patient follows the ordinary report route with their own session.
+    other = sign_in(browser, live_workflow, "patient2")
+    denied = other.evaluate(
+        """async id => {
+      const response = await fetch('/api/recordings/' + id + '/report', {
+        headers: {Authorization: 'Bearer ' + sessionStorage.getItem('vitrapulse.session')}
+      });
+      return [response.status, await response.text()];
+    }""",
+        recording,
+    )
+    assert denied[0] in (403, 404)
+    assert "Signed synthetic observation" not in denied[1]
+    other.goto(live_workflow["base_url"] + "/?recording=" + recording)
+    expect(
+        other.get_by_text("unavailable", exact=False).or_(
+            other.get_by_text("do not have access", exact=False)
+        )
+    ).to_be_visible()
+    expect(other.get_by_role("button", name="Open signed report")).to_have_count(0)
+
+
+def test_browser_repeat_and_assigned_queue(live_workflow, browser):
+    patient = sign_in(browser, live_workflow, "patient")
+    patient.get_by_label("Recording files").set_input_files(live_workflow["files"][0])
+    patient.get_by_role("button", name="Upload recording").click()
+    expect(patient.get_by_role("alert")).to_contain_text("Choose both")
+    recording = upload(patient, live_workflow["files"])
+    live_workflow["work"](paused=True)
+    doctor = sign_in(browser, live_workflow, "doctor")
+    view_case(doctor, recording)
+    doctor.get_by_role("button", name="Show scores").click()
+    expect(doctor.get_by_text("Scores unavailable", exact=False)).to_be_visible()
+    doctor.get_by_role("button", name="Request repeat ECG").click()
+    expect(
+        doctor.get_by_role("status").filter(has_text="Repeat ECG requested.")
+    ).to_be_visible()
+    patient.get_by_role("button", name="Refresh").click()
+    expect(patient.get_by_role("heading", name="Repeat ECG requested")).to_be_visible()
+    expect(patient.get_by_role("button", name="Open signed report")).to_have_count(0)
+    unassigned = sign_in(browser, live_workflow, "doctor2")
+    expect(unassigned.get_by_role("link", name=f"ECG {recording}")).to_have_count(0)
+    unassigned.goto(live_workflow["base_url"] + "/?recording=" + recording)
+    expect(unassigned.get_by_role("alert")).to_be_visible()
+    expect(unassigned.get_by_role("button", name="Sign and release")).to_have_count(0)
+    expect(unassigned.get_by_role("img")).to_have_count(0)
+
+
+def test_browser_manual_release_after_worker_failure(live_workflow, browser):
+    patient = sign_in(browser, live_workflow, "patient")
+    recording = upload(patient, live_workflow["files"])
+    live_workflow["work"](fail=True)
+    doctor = sign_in(browser, live_workflow, "doctor")
+    view_case(doctor, recording)
+    doctor.get_by_role("button", name="Show scores").click()
+    expect(doctor.get_by_text("Scores unavailable", exact=False)).to_be_visible()
+    doctor.get_by_label("Findings", exact=True).fill(
+        "Fixture report from manual review."
+    )
+    doctor.get_by_role("button", name="Sign and release").click()
+    expect(doctor.get_by_text("Signed report released", exact=False)).to_be_visible()
+    patient.get_by_role("button", name="Refresh").click()
+    patient.get_by_role("button", name="Open signed report").click()
+    expect(patient.get_by_text("Fixture report from manual review.")).to_be_visible()
