@@ -13,7 +13,12 @@ export async function render({root, api, id, navigate, signal, intent}) {
         <form id="upload">
           <label for="pair">Recording files</label>
           <input class="file-picker" type="file" multiple accept=".hea,.dat" id="pair" aria-describedby="requirements pair-error">
-          <button class="primary" type="submit">Upload recording</button>
+          <label for="reviewer">Reviewing doctor</label>
+          <select id="reviewer" aria-describedby="reviewer-status" disabled>
+            <option value="">Loading doctors…</option>
+          </select>
+          <p id="reviewer-status" class="field-hint" role="status"></p>
+          <button class="primary" type="submit" disabled>Upload recording</button>
           <p id="pair-error" class="notice" role="alert"></p>
         </form>
       </section>
@@ -28,6 +33,39 @@ export async function render({root, api, id, navigate, signal, intent}) {
   const alert = root.querySelector('[role=alert]');
   if (id) root.querySelector('.patient-columns').classList.add('selected');
   const pair = root.querySelector('#pair');
+  const form = root.querySelector('#upload');
+  const reviewer = root.querySelector('#reviewer');
+  const reviewerStatus = root.querySelector('#reviewer-status');
+  const button = form.querySelector('button');
+  let uploadKey;
+  async function loadDoctors() {
+    button.disabled = true;
+    reviewer.disabled = true;
+    try {
+      const {doctors, assigned_doctor_id} = await api('/doctors');
+      if (signal.aborted) return;
+      const current = reviewer.value;
+      const assigned = doctors.find(doctor => doctor.id === assigned_doctor_id);
+      reviewer.replaceChildren(new Option(
+        assigned ? 'Assigned doctor (' + assigned.label + ')' :
+          doctors.length ? 'No doctor selected' : 'No doctors available',
+        '',
+      ));
+      for (const doctor of doctors) reviewer.add(new Option(doctor.label, doctor.id));
+      if (doctors.some(doctor => doctor.id === current)) reviewer.value = current;
+      if (reviewer.value !== current) uploadKey = undefined;
+      reviewerStatus.textContent = '';
+    } catch {
+      if (signal.aborted) return;
+      if (!reviewer.value) reviewer.options[0].text = 'Use existing assignment';
+      reviewerStatus.textContent = 'Could not load doctors. Select Refresh to try again.';
+    } finally {
+      if (!signal.aborted) {
+        reviewer.disabled = reviewer.options.length < 2;
+        button.disabled = false;
+      }
+    }
+  }
   function chooseFiles() {
     pair.focus();
     pair.scrollIntoView({block: 'center'});
@@ -70,13 +108,15 @@ export async function render({root, api, id, navigate, signal, intent}) {
       const item = await api(path);
       if (signal.aborted || item.status === displayedStatus) return;
       displayedStatus = item.status;
-      detail.replaceChildren(node('h3', item.status));
+      const info = [node('h3', item.status)];
+      if (item.reviewer) info.push(node('p', 'Reviewing doctor: ' + item.reviewer.label, 'muted'));
+      detail.replaceChildren(...info);
       if (item.status === 'Report ready') {
         const open = action('Open signed report', async () => {
           open.disabled = true;
           try {
             const report = await api(path + '/report');
-            if (!signal.aborted) detail.replaceChildren(node('h3', item.status), reportView(report));
+            if (!signal.aborted) detail.replaceChildren(...info, reportView(report));
           } catch (error) {
             if (!signal.aborted) {
               detail.append(node('p', error.message, 'notice'));
@@ -98,12 +138,15 @@ export async function render({root, api, id, navigate, signal, intent}) {
       refreshing = false;
     }
   }
-  root.querySelector('#refresh').onclick = refresh;
-  let uploadKey;
+  root.querySelector('#refresh').onclick = () => {
+    if (!button.disabled) void loadDoctors();
+    return refresh();
+  };
+  reviewer.onchange = () => { uploadKey = undefined; };
   pair.onchange = () => { uploadKey = undefined; validate(); };
   function validate() {
     alert.textContent = '';
-    const files = Array.from(root.querySelector('#pair').files);
+    const files = Array.from(pair.files);
     const header = files.find(file => file.name.endsWith('.hea'));
     const data = files.find(file => file.name.endsWith('.dat'));
     if (files.length !== 2 || !header || !data) {
@@ -126,16 +169,19 @@ export async function render({root, api, id, navigate, signal, intent}) {
     }
     return files;
   }
-  root.querySelector('#upload').onsubmit = async (event) => {
+  form.onsubmit = async (event) => {
     event.preventDefault();
+    if (button.disabled) return;
     const files = validate();
     if (!files) return;
-    const button = event.currentTarget.querySelector('button');
+    const reviewerWasDisabled = reviewer.disabled;
     button.disabled = true;
     button.textContent = 'Uploading…';
     pair.disabled = true;
+    reviewer.disabled = true;
     const body = new FormData();
     body.append('format', 'wfdb');
+    if (reviewer.value) body.append('doctor_id', reviewer.value);
     for (const file of files) body.append('files', file);
     try {
       uploadKey ??= crypto.randomUUID();
@@ -147,10 +193,11 @@ export async function render({root, api, id, navigate, signal, intent}) {
         button.disabled = false;
         button.textContent = 'Upload recording';
         pair.disabled = false;
+        reviewer.disabled = reviewerWasDisabled;
       }
     }
   };
-  await refresh();
+  await Promise.all([refresh(), loadDoctors()]);
   if (signal.aborted) return;
   const timer = window.setInterval(refresh, 5000);
   signal.addEventListener('abort', () => clearInterval(timer), {once: true});

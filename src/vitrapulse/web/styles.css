@@ -16,7 +16,7 @@ body { margin: 0; min-height: 100vh; background: radial-gradient(ellipse at 88% 
 [hidden] { display: none !important; }
 button, input, select, textarea { font: inherit; }
 button, select, input[type=file] { cursor: pointer; }
-button:disabled, input:disabled { opacity: .6; cursor: default; }
+button:disabled, input:disabled, select:disabled { opacity: .6; cursor: default; }
 button, select, input, textarea {
   border: 1px solid #cbc3dd;
   border-radius: .65rem;
@@ -110,6 +110,9 @@ textarea { resize: vertical; }
 input[type=file] { white-space: normal; }
 input[type=file]::file-selector-button { border: 0; border-radius: .45rem; padding: .55rem; margin-right: .6rem; color: #45268e; background: #e9dfff; font: inherit; font-weight: 650; cursor: pointer; }
 .file-picker { background: #faf8ff; border: 1px dashed #a897cb; }
+#reviewer { width: 100%; padding: .65rem .75rem; }
+label[for=reviewer] { margin-top: 1rem; }
+#reviewer-status:empty { display: none; }
 .patient-columns, .doctor-columns { display: grid; grid-template-columns: minmax(15rem, .8fr) minmax(22rem, 1.25fr); gap: 1.15rem; align-items: start; }
 .doctor-columns { grid-template-columns: minmax(13rem, 20rem) minmax(0, 1fr); }
 #case .panel + .panel { margin-top: 1rem; }

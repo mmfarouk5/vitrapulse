@@ -65,7 +65,14 @@ CASE = """
  FROM recording r LEFT JOIN review q ON q.recording_id=r.id
  LEFT JOIN LATERAL (SELECT max(version) AS version FROM signed_report WHERE recording_id=r.id) v ON true
  WHERE NOT r.deleted AND r.state!='uploading' AND ((%s='patient' AND r.patient_id=%s) OR
- (%s='doctor' AND EXISTS(SELECT 1 FROM doctor_assignment a WHERE a.patient_id=r.patient_id AND a.doctor_id=%s)))
+ (%s='doctor' AND COALESCE(r.doctor_id, (SELECT a.doctor_id FROM doctor_assignment a
+                                        WHERE a.patient_id=r.patient_id))=%s))
+"""
+
+DOCTOR_DIRECTORY = """
+ SELECT u.id, COALESCE(c.email, 'Doctor ' || u.id::text) AS label
+ FROM app_user u LEFT JOIN account_credentials c ON c.user_id=u.id
+ WHERE u.role='doctor'
 """
 
 
@@ -166,6 +173,21 @@ def create_app(store=None):
     def me(actor=Depends(auth)):
         return {**actor, "enabled_formats": ["wfdb"]}
 
+    @app.get("/api/doctors")
+    def doctors(actor=Depends(auth), db=Depends(db_session, scope="function")):
+        if actor["role"] != "patient":
+            raise HTTPException(403, "Patient access required")
+        assignment = db.execute(
+            "SELECT doctor_id FROM doctor_assignment WHERE patient_id=%s",
+            (actor["id"],),
+        ).fetchone()
+        return {
+            "doctors": db.execute(
+                DOCTOR_DIRECTORY + " ORDER BY label, u.id"
+            ).fetchall(),
+            "assigned_doctor_id": assignment["doctor_id"] if assignment else None,
+        }
+
     @app.get("/api/recordings")
     def listing(actor=Depends(auth), db=Depends(db_session, scope="function")):
         audit(db, actor, None, "list")
@@ -180,12 +202,20 @@ def create_app(store=None):
     def upload(
         files: list[UploadFile] = File(),
         format: str = Form("wfdb"),
+        doctor_id: UUID | None = Form(None),
         idempotency_key: UUID | None = Header(None),
         actor=Depends(auth),
         db=Depends(db_session, scope="function"),
     ):
         if actor["role"] != "patient":
             raise HTTPException(403, "Patient access required")
+        if (
+            doctor_id is not None
+            and not db.execute(
+                "SELECT id FROM app_user WHERE id=%s AND role='doctor'", (doctor_id,)
+            ).fetchone()
+        ):
+            raise HTTPException(422, "Choose an available doctor")
         if format != "wfdb" or len(files) != 2:
             raise HTTPException(422, "Select a paired WFDB header and data file")
         parts = {}
@@ -225,9 +255,18 @@ def create_app(store=None):
             (version,),
         )
         db.execute(
-            """INSERT INTO recording(id,patient_id,upload_key,format,files,request_id,model_id,state)
-                     VALUES (%s,%s,%s,%s,%s,%s,%s,'uploading') ON CONFLICT DO NOTHING""",
-            (rid, actor["id"], key, format, Jsonb(specs), request_id, version),
+            """INSERT INTO recording(id,patient_id,upload_key,format,files,request_id,model_id,doctor_id,state)
+                     VALUES (%s,%s,%s,%s,%s,%s,%s,%s,'uploading') ON CONFLICT DO NOTHING""",
+            (
+                rid,
+                actor["id"],
+                key,
+                format,
+                Jsonb(specs),
+                request_id,
+                version,
+                doctor_id,
+            ),
         )
         row = db.execute(
             "SELECT * FROM recording WHERE id=%s FOR UPDATE", (rid,)
@@ -236,6 +275,8 @@ def create_app(store=None):
             raise HTTPException(409, "This upload was deleted")
         if row["files"] != specs:
             raise HTTPException(409, "Upload key already used with different files")
+        if row["doctor_id"] != doctor_id:
+            raise HTTPException(409, "Upload key already used with a different doctor")
         if row["state"] == "uploading":
             # Commit the reservation before the first object write. A retry can resume it.
             db.commit()
@@ -304,6 +345,10 @@ def create_app(store=None):
                 reason=row["reason"],
                 version=row["version"] or 0,
             )
+        elif row["doctor_id"]:
+            result["reviewer"] = db.execute(
+                DOCTOR_DIRECTORY + " AND u.id=%s", (row["doctor_id"],)
+            ).fetchone()
         return result
 
     @app.get("/api/recordings/{rid}/original")

@@ -76,6 +76,14 @@ class Store:
                     prepare=False,
                 )
                 db.execute("INSERT INTO schema_version VALUES (3)")
+            if not db.execute(
+                "SELECT 1 FROM schema_version WHERE version=4"
+            ).fetchone():
+                db.execute(
+                    files(__package__).joinpath("004_recording_doctor.sql").read_text(),
+                    prepare=False,
+                )
+                db.execute("INSERT INTO schema_version VALUES (4)")
 
     def check_private(self):
         bucket = self.settings.bucket

@@ -30,7 +30,7 @@ function renderScores(container, scores, explain) {
   container.replaceChildren(table);
 }
 
-export async function render({root, api, id, navigate, signal, setLeaveGuard}) {
+export async function render({root, api, id, user, navigate, signal, setLeaveGuard}) {
   root.innerHTML = `
     <header class="workspace-hero">
       <h1>Assigned recordings</h1>
@@ -40,22 +40,33 @@ export async function render({root, api, id, navigate, signal, setLeaveGuard}) {
       <nav class="panel queue" aria-label="Assigned case queue">
         <div class="section-title"><h2>Queue</h2><button type="button" class="quiet" id="reload">Refresh</button></div>
         <label class="filter"><input type="checkbox" id="waiting"> Waiting for doctor (<span id="count">0</span>)</label>
+        <label class="filter"><input type="checkbox" id="hide-signed"> Hide signed reports</label>
         <div id="cases"></div>
       </nav>
       <div id="case" aria-label="Recording review"></div>
     </div>`;
   let queue = [];
   const filter = root.querySelector('#waiting');
+  const hideSigned = root.querySelector('#hide-signed');
+  const hideSignedKey = 'vitrapulse.hideSigned.' + user.id;
   filter.checked = sessionStorage.getItem('vitrapulse.waiting') === 'true';
+  hideSigned.checked = sessionStorage.getItem(hideSignedKey) === 'true';
   function drawQueue() {
     const waiting = queue.filter(record => record.status === 'Waiting for doctor');
     root.querySelector('#count').textContent = waiting.length;
     const cases = root.querySelector('#cases');
-    recordingList(cases, filter.checked ? waiting : queue, id, navigate);
-    if (filter.checked && !waiting.length) cases.textContent = 'No recordings waiting for a doctor.';
+    const visible = filter.checked ? waiting :
+      hideSigned.checked ? queue.filter(record => record.status !== 'Report ready') : queue;
+    recordingList(cases, visible, id, navigate);
+    if (filter.checked && !visible.length) cases.textContent = 'No recordings waiting for a doctor.';
+    else if (hideSigned.checked && !visible.length && queue.length) cases.textContent = 'No unsigned recordings.';
   }
   filter.onchange = () => {
     sessionStorage.setItem('vitrapulse.waiting', filter.checked);
+    drawQueue();
+  };
+  hideSigned.onchange = () => {
+    sessionStorage.setItem(hideSignedKey, hideSigned.checked);
     drawQueue();
   };
   async function loadQueue() {

@@ -9,12 +9,13 @@ def auth(w, role):
     return {"Authorization": "Bearer " + w["tokens"][role]}
 
 
-def upload(w, *, key=None, payload=None):
+def upload(w, *, key=None, payload=None, doctor_id=None):
     parts = payload or [(p.name, p.read_bytes()) for p in w["files"]]
     return w["client"].post(
         "/api/recordings",
         headers={**auth(w, "patient"), "Idempotency-Key": str(key or uuid4())},
         files=[("files", item) for item in parts],
+        data={"doctor_id": doctor_id} if doctor_id is not None else None,
     )
 
 
@@ -94,6 +95,39 @@ def test_email_accounts_and_session_boundaries(workflow):
     with workflow["store"].connect() as db:
         db.execute("UPDATE account_session SET expires_at=now()")
     assert c.get("/api/me").status_code == 401
+
+
+def test_patient_selects_doctor_for_one_recording(workflow):
+    w = workflow
+    c = w["client"]
+    patient, default, selected = (
+        c.get("/api/me", headers=auth(w, role)).json()["id"]
+        for role in ("patient", "doctor", "doctor2")
+    )
+    assert c.get("/api/doctors").status_code == 401
+    assert c.get("/api/doctors", headers=auth(w, "doctor")).status_code == 403
+    directory = c.get("/api/doctors", headers=auth(w, "patient")).json()
+    assert directory["assigned_doctor_id"] == default
+    assert {doctor["id"] for doctor in directory["doctors"]} == {default, selected}
+
+    key = uuid4()
+    for invalid in (patient, str(uuid4()), "not-a-uuid"):
+        assert upload(w, key=key, doctor_id=invalid).status_code == 422
+    item = upload(w, key=key, doctor_id=selected)
+    assert item.status_code == 201, item.text
+    assert upload(w, key=key, doctor_id=selected).json() == item.json()
+    assert upload(w, key=key, doctor_id=default).status_code == 409
+    assert upload(w, key=key).status_code == 409
+    fallback = upload(w).json()["id"]
+    rid = item.json()["id"]
+    path = "/api/recordings/" + rid
+    for role, expected in (("doctor", fallback), ("doctor2", rid)):
+        listing = c.get("/api/recordings", headers=auth(w, role)).json()
+        assert [record["id"] for record in listing] == [expected]
+    assert c.get(path, headers=auth(w, "patient")).json()["reviewer"]["id"] == selected
+    assert c.get(path, headers=auth(w, "patient2")).status_code == 404
+    assert c.get(path + "/original", headers=auth(w, "doctor")).status_code == 404
+    assert c.get(path + "/original", headers=auth(w, "doctor2")).status_code == 200
 
 
 def test_private_workflow(workflow):

@@ -101,6 +101,57 @@ def payload_keys(payload):
             yield from payload_keys(item)
 
 
+def test_patient_selects_reviewer_and_doctor_hides_signed_reports(
+    live_workflow, browser
+):
+    from vitrapulse.service.accounts import set_credentials
+
+    selected_email = "reviewer@example.test"
+    client = live_workflow["client"]
+    selected = client.get(
+        "/api/me",
+        headers={"Authorization": "Bearer " + live_workflow["tokens"]["doctor2"]},
+    ).json()["id"]
+    with live_workflow["store"].connect() as db:
+        set_credentials(db, selected, selected_email, "synthetic long passphrase")
+
+    patient = sign_in(browser, live_workflow, "patient")
+    patient.set_viewport_size({"width": 390, "height": 844})
+    reviewer = patient.get_by_label("Reviewing doctor", exact=True)
+    reviewer.select_option(label=selected_email)
+    recording = upload(patient, live_workflow["files"])
+    expect(patient.get_by_text("Reviewing doctor: " + selected_email)).to_be_visible()
+    assert live_workflow["work"]()
+    patient.get_by_role("link", name="VitraPulse home").click()
+    expect(patient).to_have_url(live_workflow["base_url"] + "/")
+    reviewer.select_option(label=selected_email)
+    unsigned = upload(patient, live_workflow["files"])
+
+    default = sign_in(browser, live_workflow, "doctor")
+    expect(default.get_by_text("No recordings yet.")).to_be_visible()
+    doctor = sign_in(browser, live_workflow, "doctor2")
+    view_case(doctor, recording)
+    signed_link = doctor.get_by_role("link", name=f"ECG {recording}", exact=False)
+    unsigned_link = doctor.get_by_role("link", name=f"ECG {unsigned}", exact=False)
+    hide = doctor.get_by_role("checkbox", name="Hide signed reports")
+    hide.check()
+    expect(signed_link).to_be_visible()
+    doctor.get_by_label("Findings", exact=True).fill("Signed fixture findings.")
+    doctor.get_by_role("button", name="Sign and release").click()
+    expect(doctor.get_by_text("Signed report released", exact=False)).to_be_visible()
+    expect(signed_link).to_have_count(0)
+    expect(unsigned_link).to_be_visible()
+    doctor.reload()
+    expect(hide).to_be_checked()
+    expect(unsigned_link).to_be_visible()
+    expect(signed_link).to_have_count(0)
+    hide.uncheck()
+    expect(signed_link).to_be_visible()
+    patient.get_by_role("button", name="Refresh").click()
+    patient.get_by_role("button", name="View signed report").click()
+    expect(patient.get_by_text("Signed fixture findings.")).to_be_visible()
+
+
 def test_browser_release_with_original_and_explanation(live_workflow, browser):
     patient = sign_in(browser, live_workflow, "patient")
     doctor = sign_in(browser, live_workflow, "doctor")
