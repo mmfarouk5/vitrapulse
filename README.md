@@ -178,6 +178,27 @@ command with `--fixture --output-dir PATH` and only generates 100 Hz WFDB pairs.
 
 ## Run the review workflow (T06–T17)
 
+With Docker running and uv installed, start the interactive demo from the repository root:
+
+```sh
+./scripts/run-local
+```
+
+Open the printed URL in a regular browser window for the patient and a private
+window for the doctor. Paste the corresponding token from the terminal. As the
+patient, upload a paired WFDB header and signal file. For example, if PTB-XL is
+available locally, select both `data/raw/records100/00000/00008_lr.hea` and
+`00008_lr.dat` from the same directory. As the doctor, open the recording,
+review it and release a report. Refresh the patient view to see the report.
+
+The launcher uses the downloaded T18 bundle when present and fixture weights
+otherwise. Ctrl+C stops the worker, API and dedicated Docker services. Run the
+same command again to reuse the local accounts and recordings. Keep the private
+files in `artifacts/local/launcher/` alongside the Docker volumes.
+Set `VP_WEB_PORT=8001` before the command if port 8000 is in use.
+
+### Manual startup
+
 The local build uses the installed Python package, PostgreSQL 16 and a private
 S3-compatible RustFS bucket. Run these commands from the repository root with
 Docker Compose and uv installed. Use synthetic recordings and fixture weights
