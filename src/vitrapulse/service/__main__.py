@@ -43,7 +43,16 @@ def main():
     worker.add_argument("--paused", action="store_true")
     args = parser.parse_args()
     configure_logging()
-    store = Store(Settings.environment())
+    try:
+        settings = Settings.environment()
+    except KeyError as error:
+        hint = (
+            " For the local demo, use ./scripts/run-local invite-doctor EMAIL."
+            if args.action == "invite-doctor"
+            else ""
+        )
+        parser.error(f"Missing environment variable {error.args[0]}.{hint}")
+    store = Store(settings)
     if args.action == "init":
         store.migrate()
         store.initialize_bucket()

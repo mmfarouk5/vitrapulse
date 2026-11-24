@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Start the interactive VitraPulse demo on macOS or Linux."""
 
+import argparse
 import fcntl
 import json
 import os
@@ -20,6 +21,41 @@ COMPOSE = ["docker", "compose", "-p", "vitrapulse-local-demo"]
 WITH_ENV = ["sh", "-ec", '. ./scripts/local-env.sh; exec "$@"', "local-demo"]
 PYTHON = str(ROOT / ".venv/bin/python")
 SERVICE = [*WITH_ENV, PYTHON, "-m", "vitrapulse.service"]
+
+
+def local_environment(password: Path) -> dict[str, str]:
+    return {
+        **os.environ,
+        "VP_LOCAL_PASSWORD": password.read_text(),
+        "VP_POSTGRES_PORT": "0",
+        "VP_OBJECT_PORT": "0",
+        "VP_BUNDLE": str(BUNDLE),
+    }
+
+
+def resolve_ports(env: dict[str, str]):
+    for service, internal, variable in [
+        ("postgres", "5432", "VP_POSTGRES_PORT"),
+        ("objects", "9000", "VP_OBJECT_PORT"),
+    ]:
+        address = subprocess.check_output(
+            [*COMPOSE, "port", service, internal], text=True, env=env
+        )
+        env[variable] = address.strip().rsplit(":", 1)[-1]
+
+
+def invite_doctor(email: str) -> int:
+    password = STATE / "password"
+    if not password.is_file():
+        sys.exit("Start ./scripts/run-local before creating an invitation.")
+    env = local_environment(password)
+    try:
+        resolve_ports(env)
+    except subprocess.CalledProcessError:
+        sys.exit(
+            "The local demo services are unavailable. Keep ./scripts/run-local running."
+        )
+    return subprocess.run([*SERVICE, "invite-doctor", email], env=env).returncode
 
 
 def stop(process):
@@ -80,22 +116,11 @@ def launch():
             staged = password.with_suffix(".tmp")
             staged.write_text(secrets.token_hex(24))
             staged.replace(password)
-        os.environ.update(
-            VP_LOCAL_PASSWORD=password.read_text(),
-            VP_POSTGRES_PORT="0",
-            VP_OBJECT_PORT="0",
-            VP_BUNDLE=str(BUNDLE),
-        )
-        stack.callback(subprocess.run, [*COMPOSE, "down"])
-        subprocess.run([*COMPOSE, "up", "-d", "--wait"], check=True)
-        for service, internal, variable in [
-            ("postgres", "5432", "VP_POSTGRES_PORT"),
-            ("objects", "9000", "VP_OBJECT_PORT"),
-        ]:
-            address = subprocess.check_output(
-                [*COMPOSE, "port", service, internal], text=True
-            )
-            os.environ[variable] = address.strip().rsplit(":", 1)[1]
+        env = local_environment(password)
+        stack.callback(subprocess.run, [*COMPOSE, "down"], env=env)
+        subprocess.run([*COMPOSE, "up", "-d", "--wait"], check=True, env=env)
+        resolve_ports(env)
+        os.environ.update(env)
         subprocess.run([*SERVICE, "init"], check=True)
         patient, doctor = account("patient"), account("doctor")
         subprocess.run([*SERVICE, "assign", patient["id"], doctor["id"]], check=True)
@@ -142,10 +167,24 @@ def interrupt(signum, frame):
     raise KeyboardInterrupt
 
 
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="command")
+    command = commands.add_parser(
+        "invite-doctor", help="Create an invitation in the running demo"
+    )
+    command.add_argument("email")
+    args = parser.parse_args()
+    os.chdir(ROOT)
+    if args.command == "invite-doctor":
+        return invite_doctor(args.email)
+    launch()
+
+
 if __name__ == "__main__":
     signal.signal(signal.SIGTERM, interrupt)
     try:
-        launch()
+        sys.exit(main())
     except KeyboardInterrupt:
         pass
     except (OSError, subprocess.CalledProcessError) as error:

@@ -199,6 +199,13 @@ services. Run the same command again to reuse the local accounts and recordings.
 files in `artifacts/local/launcher/` alongside the Docker volumes.
 Set `VP_WEB_PORT=8001` before the command if port 8000 is in use.
 
+To invite another doctor, keep the demo running and open a second terminal in
+the repository root. The launcher prints the invitation for the email you pass:
+
+```sh
+./scripts/run-local invite-doctor doctor@example.com
+```
+
 ### Manual startup
 
 The local build uses the installed Python package, PostgreSQL 16 and a private
