@@ -1,6 +1,7 @@
 const workspace = document.querySelector('#workspace');
 const roleLabel = document.querySelector('#role');
 const logout = document.querySelector('#logout');
+const accountError = document.querySelector('#account-error');
 const tokenKey = 'vitrapulse.session';
 let controller;
 let user;
@@ -13,7 +14,9 @@ function clearSession() {
   sessionStorage.removeItem(tokenKey);
   user = null;
   roleLabel.textContent = '';
+  roleLabel.hidden = true;
   logout.hidden = true;
+  accountError.textContent = '';
 }
 
 function nextView() {
@@ -26,17 +29,21 @@ function nextView() {
 
 async function request(path, options = {}) {
   const headers = new Headers(options.headers);
+  headers.set('X-VitraPulse-Request', '1');
+  if (user) headers.set('X-VitraPulse-Account', user.id);
   const token = sessionStorage.getItem(tokenKey);
-  if (token) headers.set('Authorization', 'Bearer ' + token);
+  if (token && !headers.has('Authorization')) headers.set('Authorization', 'Bearer ' + token);
   const response = await fetch('/api' + path, {cache: 'no-store', ...options, headers});
   if (!response.ok) {
-    if (response.status === 401 && user && token === sessionStorage.getItem(tokenKey)) {
+    const accountRequest = path.startsWith('/auth/');
+    if (response.status === 401 && !accountRequest && user && !options.signal?.aborted && token === sessionStorage.getItem(tokenKey)) {
       clearSession();
       login('Your session has ended. Sign in again.');
     }
-    const message = {
+    const detail = accountRequest ? (await response.json().catch(() => ({}))).detail : null;
+    const message = detail || {
       400: 'Check the files and try again.',
-      401: 'Check your access token and try again.',
+      401: 'Sign in to continue.',
       403: 'You do not have access to this recording.',
       404: 'This recording or report is unavailable.',
       409: 'The recording has changed. Refresh and try again.',
@@ -49,34 +56,134 @@ async function request(path, options = {}) {
   return response.status === 204 ? null : response.json();
 }
 
-function login(message = '') {
+function login(message = '', registering = false, email = '') {
   const signal = nextView();
-  document.title = 'Sign in · VitraPulse';
+  workspace.className = 'auth-workspace';
+  const title = registering ? 'Create an account' : 'Sign in';
+  document.title = title + ' · VitraPulse';
   workspace.innerHTML = `
-    <section class="login panel">
-      <h1>Sign in</h1>
-      <p class="muted">Enter your access token to open your workspace.</p>
-      <form>
-        <label for="token">Access token</label>
-        <input id="token" type="password" autocomplete="current-password" required>
-        <button class="primary" type="submit">Sign in</button>
-        <p class="notice" role="alert"></p>
-      </form>
-    </section>`;
-  workspace.querySelector('[role=alert]').textContent = message;
-  workspace.querySelector('form').onsubmit = async (event) => {
+    <div class="auth-layout">
+      <div class="auth-art">
+        <p>From ECG upload<br>to signed report.</p>
+      </div>
+      <section class="login" aria-labelledby="auth-title">
+        <h1 id="auth-title">${title}</h1>
+        <p class="muted auth-intro">${registering ? 'Choose the workspace you need.' : 'Open your patient or doctor workspace.'}</p>
+        <form id="email-form" class="auth-form">
+          ${registering ? `
+            <fieldset class="role-options">
+              <legend>Account type</legend>
+              <label><input type="radio" name="role" value="patient" checked><span>Patient</span></label>
+              <label><input type="radio" name="role" value="doctor"><span>Doctor</span></label>
+            </fieldset>` : ''}
+          <div><label for="email">Email address</label>
+            <input id="email" name="email" type="email" autocomplete="username" maxlength="254" placeholder="you@example.com" required></div>
+          <div><label for="password">Password</label>
+            <div class="password-field">
+              <input id="password" name="password" type="password" minlength="${registering ? '12' : '1'}" maxlength="128" autocomplete="${registering ? 'new-password' : 'current-password'}" ${registering ? 'aria-describedby="password-hint"' : ''} required>
+              <button id="password-toggle" class="text-button" type="button" aria-controls="password">Show password</button>
+            </div>
+            ${registering ? '<p id="password-hint" class="field-hint">Use at least 12 characters.</p>' : ''}
+          </div>
+          ${registering ? `<div id="doctor-invitation" hidden>
+            <label for="invitation">Doctor invitation code</label>
+            <input id="invitation" name="invitation" maxlength="128" autocomplete="off" spellcheck="false" aria-describedby="invitation-hint" disabled>
+            <p id="invitation-hint" class="field-hint">Use the code issued for your email address.</p>
+          </div>` : ''}
+          <button class="primary auth-submit" type="submit">${registering ? 'Create account' : 'Sign in'}</button>
+          <p id="auth-message" class="notice" role="alert"></p>
+        </form>
+        <p class="auth-switch">${registering ? 'Already have an account?' : 'New to VitraPulse?'} <button id="switch-mode" class="text-button" type="button">${registering ? 'Sign in' : 'Create an account'}</button></p>
+        ${registering ? '' : `
+          <details class="token-access">
+            <summary>Use an access token</summary>
+            <form id="token-form" class="auth-form">
+              <div><label for="token">Access token</label>
+                <input id="token" type="password" autocomplete="off" required></div>
+              <button class="quiet" type="submit">Sign in with token</button>
+              <p class="notice" role="alert"></p>
+            </form>
+          </details>`}
+      </section>
+    </div>`;
+  const form = workspace.querySelector('#email-form');
+  const address = form.elements.email;
+  address.value = email;
+  const feedback = form.querySelector('[role=alert]');
+  feedback.textContent = message;
+  const switchMode = workspace.querySelector('#switch-mode');
+  let submitting = false;
+  function setSubmitting(pending, button) {
+    submitting = pending;
+    switchMode.disabled = pending;
+    button.disabled = pending;
+  }
+  switchMode.onclick = () => {
+    login('', !registering, address.value);
+    workspace.querySelector('#auth-title').setAttribute('tabindex', '-1');
+    workspace.querySelector('#auth-title').focus();
+  };
+  const password = form.elements.password;
+  const toggle = workspace.querySelector('#password-toggle');
+  toggle.onclick = () => {
+    const visible = password.type === 'password';
+    password.type = visible ? 'text' : 'password';
+    toggle.textContent = visible ? 'Hide password' : 'Show password';
+  };
+  if (registering) {
+    form.querySelector('.role-options').onchange = () => {
+      const doctor = form.elements.role.value === 'doctor';
+      form.elements.invitation.disabled = !doctor;
+      form.elements.invitation.required = doctor;
+      workspace.querySelector('#doctor-invitation').hidden = !doctor;
+    };
+  }
+  form.onsubmit = async event => {
     event.preventDefault();
-    const button = event.currentTarget.querySelector('button');
-    button.disabled = true;
-    sessionStorage.setItem(tokenKey, workspace.querySelector('#token').value.trim());
+    if (submitting) return;
+    if (form.elements.invitation?.required && !form.elements.invitation.value.trim()) {
+      feedback.textContent = 'Enter your doctor invitation code.';
+      form.elements.invitation.focus();
+      return;
+    }
+    const button = form.querySelector('[type=submit]');
+    const fields = Object.fromEntries(new FormData(form));
+    setSubmitting(true, button);
+    feedback.textContent = '';
     try {
-      user = await request('/me', {signal});
-      if (!signal.aborted) await showWorkspace();
+      const account = await request(registering ? '/auth/register' : '/auth/login', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(fields), signal,
+      });
+      if (signal.aborted) return;
+      sessionStorage.removeItem(tokenKey);
+      user = account;
+      await showWorkspace();
+    } catch (error) {
+      if (signal.aborted) return;
+      feedback.textContent = error.message;
+      setSubmitting(false, button);
+    }
+  };
+  const tokenForm = workspace.querySelector('#token-form');
+  if (tokenForm) tokenForm.onsubmit = async event => {
+    event.preventDefault();
+    if (submitting) return;
+    const button = tokenForm.querySelector('button');
+    const token = workspace.querySelector('#token').value.trim();
+    setSubmitting(true, button);
+    try {
+      const account = await request('/me', {signal, headers: {Authorization: 'Bearer ' + token}});
+      if (signal.aborted) return;
+      sessionStorage.setItem(tokenKey, token);
+      user = account;
+      await showWorkspace();
     } catch (error) {
       if (signal.aborted) return;
       clearSession();
-      workspace.querySelector('[role=alert]').textContent = error.message;
-      button.disabled = false;
+      tokenForm.querySelector('[role=alert]').textContent = error.status === 401
+        ? 'Check your access token and try again.' : error.message;
+      setSubmitting(false, button);
     }
   };
 }
@@ -100,6 +207,8 @@ async function showWorkspace(intent) {
     return;
   }
   roleLabel.textContent = doctor ? 'Doctor workspace' : 'Patient workspace';
+  roleLabel.hidden = false;
+  workspace.className = doctor ? 'doctor-workspace' : 'patient-workspace';
   logout.hidden = false;
   document.title = roleLabel.textContent + ' · VitraPulse';
   try {
@@ -122,6 +231,15 @@ async function showWorkspace(intent) {
 
 logout.onclick = async () => {
   if (mayLeave && !await mayLeave()) return;
+  logout.disabled = true;
+  try {
+    await request('/auth/logout', {method: 'POST'});
+  } catch (error) {
+    accountError.textContent = error.message;
+    return;
+  } finally {
+    logout.disabled = false;
+  }
   clearSession();
   history.replaceState({index: historyIndex}, '', '/');
   login();
@@ -146,12 +264,15 @@ window.addEventListener('popstate', async event => {
   if (user) showWorkspace();
   else login();
 });
-if (sessionStorage.getItem(tokenKey)) {
-  try {
-    user = await request('/me');
-    await showWorkspace();
-  } catch (error) {
-    clearSession();
-    login(error.message);
+try {
+  user = await request('/me');
+  await showWorkspace();
+} catch (error) {
+  const hadToken = !!sessionStorage.getItem(tokenKey);
+  clearSession();
+  if (hadToken && error.status === 401) {
+    try { user = await request('/me'); } catch { /* Sign-in screen handles a missing session. */ }
   }
-} else login();
+  if (user) await showWorkspace();
+  else login(error.status === 401 ? '' : error.message);
+}

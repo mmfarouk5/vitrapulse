@@ -28,13 +28,53 @@ def sign_in(browser: Browser, workflow: dict, identity: str) -> Page:
     page = browser.new_page()
     page.set_default_timeout(15000)
     page.goto(workflow["base_url"])
+    page.get_by_text("Use an access token", exact=True).click()
     page.get_by_label("Access token").fill(workflow["tokens"][identity])
-    page.get_by_role("button", name="Sign in").click()
+    page.get_by_role("button", name="Sign in with token").click()
     heading = (
         "My recordings" if identity.startswith("patient") else "Assigned recordings"
     )
     expect(page.get_by_role("heading", name=heading)).to_be_visible()
     return page
+
+
+def test_email_registration_and_login(live_workflow, browser):
+    from vitrapulse.service.accounts import invite_doctor
+
+    password = "synthetic long passphrase"
+    with live_workflow["store"].connect() as db:
+        invitation = invite_doctor(db, "doctor@example.test")
+
+    for role, heading in (
+        ("Patient", "My recordings"),
+        ("Doctor", "Assigned recordings"),
+    ):
+        email = role.lower() + "@example.test"
+        page = browser.new_page(viewport={"width": 390, "height": 844})
+        page.goto(live_workflow["base_url"])
+        page.get_by_role("button", name="Create an account").click()
+        page.get_by_role("radio", name=role, exact=True).check()
+        if role == "Doctor":
+            page.get_by_label("Doctor invitation code").fill(invitation)
+        page.get_by_label("Email address").fill(email)
+        page.get_by_label("Password", exact=True).fill(password)
+        page.get_by_role("button", name="Show password").click()
+        expect(page.get_by_label("Password", exact=True)).to_have_attribute(
+            "type", "text"
+        )
+        page.get_by_role("button", name="Create account", exact=True).click()
+        expect(page.get_by_role("heading", name=heading)).to_be_visible()
+        assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
+        page.reload()
+        expect(page.get_by_role("heading", name=heading)).to_be_visible()
+        page.get_by_role("button", name="Sign out").click()
+        page.get_by_label("Email address").fill(email)
+        page.get_by_label("Password", exact=True).fill("wrong password")
+        page.get_by_role("button", name="Sign in", exact=True).click()
+        expect(page.get_by_text("Email or password is incorrect.")).to_be_visible()
+        page.get_by_label("Password", exact=True).fill(password)
+        page.get_by_role("button", name="Sign in", exact=True).click()
+        expect(page.get_by_role("heading", name=heading)).to_be_visible()
 
 
 def upload(page: Page, files: list[Path]) -> str:

@@ -66,7 +66,7 @@ def workflow(tmp_path):
             return process_one(store, paused=paused, **kwargs)
 
         app = create_app(store)
-        with TestClient(app) as client:
+        with TestClient(app, base_url="https://testserver") as client:
             yield dict(
                 app=app,
                 client=client,

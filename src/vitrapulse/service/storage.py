@@ -68,6 +68,14 @@ class Store:
                        WHERE deleted AND files!='[]'::jsonb"""
                 )
                 db.execute("INSERT INTO schema_version VALUES (2)")
+            if not db.execute(
+                "SELECT 1 FROM schema_version WHERE version=3"
+            ).fetchone():
+                db.execute(
+                    files(__package__).joinpath("003_accounts.sql").read_text(),
+                    prepare=False,
+                )
+                db.execute("INSERT INTO schema_version VALUES (3)")
 
     def check_private(self):
         bucket = self.settings.bucket
@@ -119,12 +127,23 @@ class Store:
 
 
 def provision_user(db, role: str) -> tuple[uuid.UUID, str]:
-    user_id, token = uuid.uuid4(), secrets.token_urlsafe(32)
-    digest = hashlib.sha256(token.encode()).hexdigest()
-    db.execute("INSERT INTO app_user VALUES (%s,%s,%s)", (user_id, role, digest))
+    token = secrets.token_urlsafe(32)
+    return create_user(db, role, token_digest(token)), token
+
+
+def token_digest(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def create_user(db, role: str, token_hash: str | None = None) -> uuid.UUID:
+    user_id = uuid.uuid4()
+    db.execute(
+        "INSERT INTO app_user(id,role,token_hash) VALUES (%s,%s,%s)",
+        (user_id, role, token_hash),
+    )
     if role == "patient":
         db.execute("INSERT INTO patient_profile VALUES (%s)", (user_id,))
-    return user_id, token
+    return user_id
 
 
 def model_id(path: Path) -> str:

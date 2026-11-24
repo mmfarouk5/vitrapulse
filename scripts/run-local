@@ -36,11 +36,24 @@ def account(role):
     path = STATE / (role + ".json")
     if not path.exists():
         output = subprocess.check_output([*SERVICE, "user", role], text=True)
-        credentials = json.loads(output)
+        staged = path.with_suffix(".tmp")
+        staged.write_text(output)
+        staged.replace(path)
+    credentials = json.loads(path.read_text())
+    if "email" not in credentials:
+        credentials.update(
+            email=f"{role}@vitrapulse.test", password=secrets.token_urlsafe(18)
+        )
+        subprocess.run(
+            [*SERVICE, "set-password", credentials["id"], credentials["email"]],
+            input=credentials["password"] + "\n",
+            text=True,
+            check=True,
+        )
         staged = path.with_suffix(".tmp")
         staged.write_text(json.dumps(credentials) + "\n")
         staged.replace(path)
-    return json.loads(path.read_text())
+    return credentials
 
 
 def launch():
@@ -110,12 +123,13 @@ def launch():
         )
         if sys.stdout.isatty():
             print(
-                f"Patient token: {patient['token']}\nDoctor token: {doctor['token']}",
+                f"Patient: {patient['email']}  Password: {patient['password']}\n"
+                f"Doctor:  {doctor['email']}  Password: {doctor['password']}",
                 flush=True,
             )
         else:
             print(
-                f"Private sign-in tokens: {STATE}/patient.json and doctor.json",
+                f"Private demo credentials: {STATE}/patient.json and doctor.json",
                 flush=True,
             )
         print("Press Ctrl+C to stop. Accounts and recordings are saved.", flush=True)

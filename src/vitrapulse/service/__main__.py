@@ -1,9 +1,11 @@
 """Initialize a development installation, provision accounts or run a worker."""
 
 import argparse
+import getpass
 import json
 import logging
 import os
+import sys
 import time
 from uuid import UUID
 
@@ -12,6 +14,7 @@ from botocore.exceptions import BotoCoreError, ClientError
 
 from vitrapulse.bundle import fixture_bundle
 from vitrapulse.logging import configure_logging
+from vitrapulse.service.accounts import invite_doctor, normalize_email, set_credentials
 from vitrapulse.service.storage import Settings, Store, provision_user
 from vitrapulse.service.worker import process_one
 
@@ -23,6 +26,15 @@ def main():
     init.add_argument("--fixture-bundle", action="store_true")
     user = sub.add_parser("user")
     user.add_argument("role", choices=("patient", "doctor"))
+    invite = sub.add_parser(
+        "invite-doctor", help="Create a doctor registration invitation"
+    )
+    invite.add_argument("email")
+    credentials = sub.add_parser(
+        "set-password", help="Add email sign-in to an existing account"
+    )
+    credentials.add_argument("user_id", type=UUID)
+    credentials.add_argument("email")
     assignment = sub.add_parser("assign")
     assignment.add_argument("patient", type=UUID)
     assignment.add_argument("doctor", type=UUID)
@@ -42,6 +54,37 @@ def main():
         with store.connect() as db:
             uid, token = provision_user(db, args.role)
         print(json.dumps({"id": str(uid), "token": token}))
+    elif args.action in ("invite-doctor", "set-password"):
+        try:
+            email = normalize_email(args.email)
+        except ValueError as error:
+            parser.error(str(error))
+        if args.action == "invite-doctor":
+            with store.connect() as db:
+                if db.execute(
+                    "SELECT 1 FROM account_credentials WHERE email=%s", (email,)
+                ).fetchone():
+                    parser.error("An account already uses this email")
+                token = invite_doctor(db, email)
+            print(json.dumps({"email": email, "invitation": token}))
+        else:
+            password = (
+                getpass.getpass()
+                if sys.stdin.isatty()
+                else sys.stdin.readline().rstrip("\n")
+            )
+            if not 12 <= len(password) <= 128:
+                parser.error("Use a password with 12 to 128 characters")
+            try:
+                with store.connect() as db:
+                    set_credentials(db, args.user_id, email, password, replace=True)
+                    db.execute(
+                        "DELETE FROM account_session WHERE user_id=%s", (args.user_id,)
+                    )
+            except psycopg.errors.UniqueViolation:
+                parser.error("An account already uses this email")
+            except psycopg.errors.ForeignKeyViolation:
+                parser.error("Account ID does not exist")
     elif args.action == "assign":
         with store.connect() as db:
             if not db.execute(

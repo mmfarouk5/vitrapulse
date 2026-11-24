@@ -21,7 +21,9 @@ export function recordingList(container, records, activeId, navigate, rowAction)
   for (const record of records) {
     const link = node('a', undefined, 'record-link');
     link.href = '/?recording=' + encodeURIComponent(record.id);
-    link.append(node('strong', record.status, 'status'));
+    const status = node('strong', record.status, 'status');
+    status.dataset.state = record.status;
+    link.append(status);
     if (record.created_at) link.append(node('span', new Date(record.created_at).toLocaleString(), 'muted'));
     link.append(node('span', 'ECG ' + record.id, 'identifier'));
     const row = node('div', undefined, 'record-row');

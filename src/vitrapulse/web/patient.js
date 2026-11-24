@@ -2,14 +2,17 @@ import {action, node, recordingList, reportView} from './common.js';
 
 export async function render({root, api, id, navigate, signal, intent}) {
   root.innerHTML = `
-    <h1>My recordings</h1>
+    <header class="workspace-hero">
+      <h1>My recordings</h1>
+      <p>Upload an ECG, follow its review and read your signed report.</p>
+    </header>
     <div class="patient-columns">
       <section class="panel upload-panel">
         <h2>Upload an ECG</h2>
         <p class="muted" id="requirements">Choose the WFDB header (.hea) and signal (.dat) from the same recording. Each file can be up to 8 MiB.</p>
         <form id="upload">
           <label for="pair">Recording files</label>
-          <input type="file" multiple accept=".hea,.dat" id="pair" aria-describedby="requirements pair-error">
+          <input class="file-picker" type="file" multiple accept=".hea,.dat" id="pair" aria-describedby="requirements pair-error">
           <button class="primary" type="submit">Upload recording</button>
           <p id="pair-error" class="notice" role="alert"></p>
         </form>

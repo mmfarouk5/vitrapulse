@@ -18,6 +18,84 @@ def upload(w, *, key=None, payload=None):
     )
 
 
+def test_email_accounts_and_session_boundaries(workflow):
+    from vitrapulse.service.accounts import SESSION_COOKIE, invite_doctor
+
+    c = workflow["client"]
+    headers = {"X-VitraPulse-Request": "1"}
+    account = {
+        "email": "Patient@Example.Test",
+        "password": "fixture passphrase",
+        "role": "patient",
+    }
+    assert c.post("/api/auth/register", json=account).status_code == 403
+    invalid = c.post(
+        "/api/auth/register", headers=headers, json={**account, "email": "invalid"}
+    )
+    assert invalid.status_code == 422 and account["password"] not in invalid.text
+    patient = c.post("/api/auth/register", headers=headers, json=account)
+    assert patient.status_code == 201, patient.text
+    assert patient.json()["email"] == "patient@example.test"
+    assert "HttpOnly" in patient.headers["set-cookie"]
+    assert "Secure" in patient.headers["set-cookie"]
+    assert patient.headers["cache-control"] == "no-store"
+    assert c.get("/api/me").json()["role"] == "patient"
+    parts = [("files", (file.name, file.read_bytes())) for file in workflow["files"]]
+    assert c.post("/api/recordings", files=parts).status_code == 403
+    recording = c.post("/api/recordings", headers=headers, files=parts)
+    assert recording.status_code == 201, recording.text
+    assert (
+        c.get("/api/me", headers={"X-VitraPulse-Account": str(uuid4())}).status_code
+        == 401
+    )
+    assert (
+        c.post("/api/auth/register", headers=headers, json=account).status_code == 409
+    )
+    assert c.post("/api/auth/logout").status_code == 403
+    token = c.cookies.get(SESSION_COOKIE)
+    assert c.post("/api/auth/logout", headers=headers).status_code == 204
+    c.cookies.set(SESSION_COOKIE, token)
+    assert c.get("/api/me").status_code == 401
+    c.cookies.clear()
+
+    doctor = {**account, "email": "doctor@example.test", "role": "doctor"}
+    assert c.post("/api/auth/register", headers=headers, json=doctor).status_code == 403
+    with workflow["store"].connect() as db:
+        invitation = invite_doctor(db, doctor["email"])
+    doctor["invitation"] = invitation
+    assert (
+        c.post(
+            "/api/auth/register",
+            headers=headers,
+            json={**doctor, "email": "other@example.test"},
+        ).status_code
+        == 403
+    )
+    registered_doctor = c.post("/api/auth/register", headers=headers, json=doctor)
+    assert registered_doctor.status_code == 201
+    assert c.get("/api/me").json()["role"] == "doctor"
+    assert c.get("/api/recordings").json() == []
+    with workflow["store"].connect() as db:
+        db.execute(
+            "INSERT INTO doctor_assignment VALUES (%s,%s)",
+            (patient.json()["id"], registered_doctor.json()["id"]),
+        )
+    assert c.get("/api/recordings").json()[0]["id"] == recording.json()["id"]
+    assert c.post("/api/auth/register", headers=headers, json=doctor).status_code == 403
+    assert c.post("/api/auth/logout", headers=headers).status_code == 204
+    assert (
+        c.post(
+            "/api/auth/login", headers=headers, json={**doctor, "password": "incorrect"}
+        ).status_code
+        == 401
+    )
+    assert c.post("/api/auth/login", headers=headers, json=doctor).status_code == 200
+    assert c.get("/api/me").json()["role"] == "doctor"
+    with workflow["store"].connect() as db:
+        db.execute("UPDATE account_session SET expires_at=now()")
+    assert c.get("/api/me").status_code == 401
+
+
 def test_private_workflow(workflow):
     w = workflow
     c = w["client"]

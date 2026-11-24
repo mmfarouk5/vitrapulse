@@ -185,7 +185,8 @@ With Docker running and uv installed, start the interactive demo from the reposi
 ```
 
 Open the printed URL in a regular browser window for the patient and a private
-window for the doctor. Paste the corresponding token from the terminal. As the
+window for the doctor. Sign in using the corresponding demo email and password
+printed in the terminal. As the
 patient, upload a paired WFDB header and signal file. For example, if PTB-XL is
 available locally, select both `data/raw/records100/00000/00008_lr.hea` and
 `00008_lr.dat` from the same directory. As the doctor, open the recording,
@@ -211,15 +212,22 @@ export VP_LOCAL_PASSWORD="$(python3 -c 'import secrets; print(secrets.token_hex(
 . ./scripts/local-env.sh
 docker compose up -d --wait
 uv run python -m vitrapulse.service init --fixture-bundle
-uv run python -m vitrapulse.service user doctor
-uv run python -m vitrapulse.service user patient
-uv run python -m vitrapulse.service assign PATIENT_UUID DOCTOR_UUID
+uv run python -m vitrapulse.service invite-doctor doctor@example.com
 uv run uvicorn vitrapulse.service.api:create_app --factory --no-access-log --host 127.0.0.1 --port 8000
 ```
 
-Keep the password for the lifetime of the local volumes. Each user command prints
-that account’s ID and a newly generated access token to the provisioning terminal.
+Keep `VP_LOCAL_PASSWORD` for the lifetime of the local volumes. Patients create
+an account from the sign-in screen. Doctors choose the Doctor account type and
+enter an invitation issued for their email. Each invitation is single-use and
+expires after 48 hours. Both roles then sign in with their email and password.
 Use separate browser sessions at `http://127.0.0.1:8000` for the two roles.
+
+Once both accounts are registered, assign a patient using their existing account
+UUIDs with `uv run python -m vitrapulse.service assign PATIENT_UUID DOCTOR_UUID`.
+The authenticated `/api/me` response includes the account ID. Existing
+token-based accounts can use the token option on the sign-in screen or add an
+email and password with `uv run python -m vitrapulse.service set-password USER_UUID EMAIL`.
+
 Run `uv run python -m vitrapulse.service worker` in another terminal with the
 same environment. Add `--once` for one queued job or `--paused` to demonstrate
 manual review with scoring paused. The database records private object keys and

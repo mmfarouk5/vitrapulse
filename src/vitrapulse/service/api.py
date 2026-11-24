@@ -10,7 +10,18 @@ from uuid import UUID, uuid4, uuid5
 import numpy as np
 import psycopg
 from botocore.exceptions import BotoCoreError, ClientError
-from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile
+from fastapi import (
+    Depends,
+    FastAPI,
+    File,
+    Form,
+    Header,
+    HTTPException,
+    Request,
+    UploadFile,
+)
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from psycopg.types.json import Jsonb
@@ -20,7 +31,13 @@ from vitrapulse.bundle import load_bundle
 from vitrapulse.devices import prepare_upload
 from vitrapulse.labels import LABEL_ORDER
 from vitrapulse.logging import configure_logging
-from vitrapulse.service.storage import Settings, Store, model_id
+from vitrapulse.service.accounts import (
+    SESSION_COOKIE,
+    account_routes,
+    browser_request,
+    session_user,
+)
+from vitrapulse.service.storage import Settings, Store, model_id, token_digest
 from vitrapulse.service.worker import original
 
 
@@ -70,6 +87,22 @@ def create_app(store=None):
     store.check_private()
     app = FastAPI(title="VitraPulse")
 
+    @app.middleware("http")
+    async def prevent_api_caching(request, call_next):
+        response = await call_next(request)
+        if request.url.path.startswith("/api/"):
+            response.headers["Cache-Control"] = "no-store"
+        return response
+
+    @app.exception_handler(RequestValidationError)
+    async def validate_request(request, error):
+        if request.url.path.startswith("/api/auth/"):
+            return JSONResponse(
+                status_code=422,
+                content={"detail": "Check your account details and try again."},
+            )
+        return await request_validation_exception_handler(request, error)
+
     @app.exception_handler(BotoCoreError)
     @app.exception_handler(ClientError)
     @app.exception_handler(psycopg.Error)
@@ -90,7 +123,10 @@ def create_app(store=None):
         with store.connect() as db:
             yield db
 
+    app.include_router(account_routes(db_session))
+
     def auth(
+        request: Request,
         authorization: str = Header(default=""),
         db=Depends(db_session, scope="function"),
     ):
@@ -98,10 +134,17 @@ def create_app(store=None):
         if scheme.lower() == "bearer" and token:
             actor = db.execute(
                 "SELECT id,role FROM app_user WHERE token_hash=%s",
-                (hashlib.sha256(token.encode()).hexdigest(),),
+                (token_digest(token),),
             ).fetchone()
             if actor:
                 return actor
+        if not authorization and (token := request.cookies.get(SESSION_COOKIE)):
+            if request.method not in ("GET", "HEAD", "OPTIONS"):
+                browser_request(request)
+            if actor := session_user(db, token):
+                expected_account = request.headers.get("X-VitraPulse-Account")
+                if expected_account is None or expected_account == str(actor["id"]):
+                    return actor
         raise HTTPException(401, "Sign in required")
 
     def doctor(actor=Depends(auth)):

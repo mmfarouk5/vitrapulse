@@ -32,7 +32,10 @@ function renderScores(container, scores, explain) {
 
 export async function render({root, api, id, navigate, signal, setLeaveGuard}) {
   root.innerHTML = `
-    <h1>Assigned recordings</h1>
+    <header class="workspace-hero">
+      <h1>Assigned recordings</h1>
+      <p>Review original ECGs, document findings and release signed reports.</p>
+    </header>
     <div class="doctor-columns">
       <nav class="panel queue" aria-label="Assigned case queue">
         <div class="section-title"><h2>Queue</h2><button type="button" class="quiet" id="reload">Refresh</button></div>
@@ -69,7 +72,11 @@ export async function render({root, api, id, navigate, signal, setLeaveGuard}) {
   if (signal.aborted) return;
   const panel = root.querySelector('#case');
   if (!id) {
-    panel.append(node('p', 'Select an assigned recording to review.', 'empty'));
+    panel.innerHTML = `<section class="panel case-empty">
+      <span aria-hidden="true" class="brand-mark">∿</span>
+      <h2>Recording review</h2>
+      <p class="muted">Select an assigned recording to review.</p>
+    </section>`;
     return;
   }
   const path = '/recordings/' + encodeURIComponent(id);
