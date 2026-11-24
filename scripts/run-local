@@ -1,0 +1,138 @@
+#!/usr/bin/env python3
+"""Start the interactive VitraPulse demo on macOS or Linux."""
+
+import fcntl
+import json
+import os
+import secrets
+import signal
+import socket
+import subprocess
+import sys
+import time
+from contextlib import ExitStack
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+STATE = ROOT / "artifacts/local/launcher"
+BUNDLE = ROOT / "models/t18-baseline/bundle.pt"
+COMPOSE = ["docker", "compose", "-p", "vitrapulse-local-demo"]
+WITH_ENV = ["sh", "-ec", '. ./scripts/local-env.sh; exec "$@"', "local-demo"]
+PYTHON = str(ROOT / ".venv/bin/python")
+SERVICE = [*WITH_ENV, PYTHON, "-m", "vitrapulse.service"]
+
+
+def stop(process):
+    if process.poll() is None:
+        process.terminate()
+        try:
+            process.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait()
+
+
+def account(role):
+    path = STATE / (role + ".json")
+    if not path.exists():
+        output = subprocess.check_output([*SERVICE, "user", role], text=True)
+        credentials = json.loads(output)
+        staged = path.with_suffix(".tmp")
+        staged.write_text(json.dumps(credentials) + "\n")
+        staged.replace(path)
+    return json.loads(path.read_text())
+
+
+def launch():
+    os.chdir(ROOT)
+    if not BUNDLE.is_file():
+        sys.exit(f"Missing tracked model bundle: {BUNDLE}")
+    os.umask(0o077)
+    STATE.mkdir(parents=True, exist_ok=True)
+    with ExitStack() as stack:
+        lock = stack.enter_context((STATE / "launcher.lock").open("a"))
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            sys.exit("The VitraPulse local launcher is already running.")
+
+        listener = stack.enter_context(socket.socket())
+        listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        listener.bind(("127.0.0.1", int(os.environ.get("VP_WEB_PORT", "8000"))))
+        port = listener.getsockname()[1]
+
+        subprocess.run(["uv", "sync", "--locked"], check=True)
+        password = STATE / "password"
+        if not password.exists():
+            staged = password.with_suffix(".tmp")
+            staged.write_text(secrets.token_hex(24))
+            staged.replace(password)
+        os.environ.update(
+            VP_LOCAL_PASSWORD=password.read_text(),
+            VP_POSTGRES_PORT="0",
+            VP_OBJECT_PORT="0",
+            VP_BUNDLE=str(BUNDLE),
+        )
+        stack.callback(subprocess.run, [*COMPOSE, "down"])
+        subprocess.run([*COMPOSE, "up", "-d", "--wait"], check=True)
+        for service, internal, variable in [
+            ("postgres", "5432", "VP_POSTGRES_PORT"),
+            ("objects", "9000", "VP_OBJECT_PORT"),
+        ]:
+            address = subprocess.check_output(
+                [*COMPOSE, "port", service, internal], text=True
+            )
+            os.environ[variable] = address.strip().rsplit(":", 1)[1]
+        subprocess.run([*SERVICE, "init"], check=True)
+        patient, doctor = account("patient"), account("doctor")
+        subprocess.run([*SERVICE, "assign", patient["id"], doctor["id"]], check=True)
+
+        worker = subprocess.Popen([*SERVICE, "worker"])
+        stack.callback(stop, worker)
+        api = subprocess.Popen(
+            [
+                *WITH_ENV,
+                PYTHON,
+                "-m",
+                "uvicorn",
+                "vitrapulse.service.api:create_app",
+                "--factory",
+                "--no-access-log",
+                "--fd",
+                str(listener.fileno()),
+            ],
+            pass_fds=(listener.fileno(),),
+        )
+        stack.callback(stop, api)
+        print(
+            f"Open http://127.0.0.1:{port} in two browser sessions. Model: {BUNDLE.parent.name}",
+            flush=True,
+        )
+        if sys.stdout.isatty():
+            print(
+                f"Patient token: {patient['token']}\nDoctor token: {doctor['token']}",
+                flush=True,
+            )
+        else:
+            print(
+                f"Private sign-in tokens: {STATE}/patient.json and doctor.json",
+                flush=True,
+            )
+        print("Press Ctrl+C to stop. Accounts and recordings are saved.", flush=True)
+        while worker.poll() is None and api.poll() is None:
+            time.sleep(0.5)
+        sys.exit("Worker or API exited. See the service output above.")
+
+
+def interrupt(signum, frame):
+    raise KeyboardInterrupt
+
+
+if __name__ == "__main__":
+    signal.signal(signal.SIGTERM, interrupt)
+    try:
+        launch()
+    except KeyboardInterrupt:
+        pass
+    except (OSError, subprocess.CalledProcessError) as error:
+        sys.exit(str(error))
