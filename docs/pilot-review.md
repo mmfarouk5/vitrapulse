@@ -38,4 +38,20 @@ Run [the aggregate SQL report](../scripts/pilot-summary.sql) at the follow-up cu
 
 The PostgreSQL 16 fixture check used three uploads, one failed worker, one paused recording and one released report with a later amendment. The query returned one failure out of three, two pending releases and five minutes for both release-time percentiles.
 
-Three real validation cases have a selected MI-logit explanation from the frozen baseline. ECG 8 is a missed PTB-XL positive, ECG 28 is a false alert and ECG 152 is a correctly flagged positive. The private download directory `artifacts/t18-baseline/1/` includes `mi-fn-overlay.json.gz`, `mi-fp-overlay.json.gz` and `mi-tp-overlay.json.gz`. Each identifies the original WFDB path and carries 12 lead-aligned attribution series of 1,000 values. Clinical interpretation was waived for this implementation.
+Three real validation cases have a selected MI-logit explanation from the frozen baseline. ECG 8 is a missed PTB-XL positive, ECG 28 is a false alert and ECG 152 is a correctly flagged positive. The private download directory `artifacts/t18-baseline/1/` includes `mi-fn-overlay.json.gz`, `mi-fp-overlay.json.gz` and `mi-tp-overlay.json.gz`. Each identifies the original WFDB path and carries 12 lead-aligned attribution series of 1,000 values. Clinical interpretation of these cases is pending.
+
+### Case worksheet
+
+PTB-XL marks validation ECGs 8, 26 and 47 with static noise. Read their original 100 Hz recordings alongside the clipping and overlap cases above. ECG 8 also has a missed-MI overlay. For each case, record the case ID, reviewer and date, waveform-only finding, noise location and effect on readability. Then reveal the model call and record agreement, any missed or false finding, and whether the overlay matches the relevant lead and time. Keep these retrospective decisions separate from pilot measurements.
+
+### Completing the pilot report
+
+Copy the [blank adjudication sheet](pilot-adjudication.csv) into the site's private review store for each reporting cohort. Enter one row per scored recording, including recordings awaiting review, and reconcile those IDs with the scored cohort at cutoff. Use the internal recording ID. For each target record the assigned doctor's explicit decision on the model's positive or negative call: `accept` or `change`. Leave unreviewed cells empty. Recordings without scores contribute to the upload and failure report only.
+
+Run the following alongside the SQL summary and attach the aggregate output to the report. A blank fraction means no decisions were recorded for that target.
+
+```sh
+uv run python -m vitrapulse.pilot_overrides "$PRIVATE_PILOT_DIR/adjudication.csv"
+```
+
+Record the cohort dates, cutoff, enrolled profile and digest with both outputs. Document the clinical lead's agreed performance limits and urgent routing, named pause/resume delegates, site rehearsal result and signed pilot disposition in the private report. Pilot authorization is pending.
