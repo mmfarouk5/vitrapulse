@@ -5,12 +5,23 @@ description = "Tools for clinician review of 12-lead ECGs"
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
+    "boto3>=1.44.9",
+    "fastapi>=0.165.0",
     "numpy>=2.5.5",
+    "psycopg[binary]>=3.3.9",
+    "pydicom>=3.0.2",
+    "python-multipart>=0.0.34",
+    "scikit-learn>=1.9.1",
+    "scipy>=1.18.1",
+    "torch>=2.8,<2.10",
+    "uvicorn>=0.54.0",
     "wfdb>=5.0.0",
 ]
 
 [dependency-groups]
 dev = [
+    "httpx>=0.28.1",
+    "playwright>=1.65.2",
     "pre-commit>=4.7.0",
     "pytest>=9.2.0",
     "ruff>=0.17.6",
@@ -22,3 +33,6 @@ build-backend = "uv_build"
 
 [tool.ruff.lint]
 select = ["E4", "E7", "E9", "F", "I", "B", "UP"]
+
+[tool.ruff.lint.flake8-bugbear]
+extend-immutable-calls = ["fastapi.Depends", "fastapi.File", "fastapi.Form", "fastapi.Header"]

@@ -1,0 +1,7 @@
+ecg_id,patient_id,strat_fold,filename_lr,filename_hr,scp_codes
+5,50,10,records100/00000/00005_lr,records500/00000/00005_hr,{'MI': 80}
+3,30,9,records100/00000/00003_lr,records500/00000/00003_hr,{'MI': 0}
+1,10,1,records100/00000/00001_lr,records500/00000/00001_hr,"{'NORM': 100, 'MI': 0}"
+6,60,10,records100/00000/00006_lr,records500/00000/00006_hr,{'MI': 50}
+4,40,9,records100/00000/00004_lr,records500/00000/00004_hr,{'NORM': 100}
+2,10,1,records100/00000/00002_lr,records500/00000/00002_hr,{'SR': 100}

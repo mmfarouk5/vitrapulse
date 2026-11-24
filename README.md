@@ -128,3 +128,100 @@ with the commands below. The release comparison needs the two CSVs and
 uv run pytest -q tests/test_signals.py
 VITRAPULSE_PTBXL_ROOT=data/raw uv run pytest -q -s tests/test_waveform_release.py
 ```
+
+## Build the 100 Hz preprocessing index (T05)
+
+Use the directory containing both PTB-XL 1.0.3 CSVs and `records100/`.
+
+```sh
+uv run python -m vitrapulse.preprocess --dataset-root data/raw
+```
+
+The command applies the T03 label policy and T04 signal preparation to every
+ECG. It checks the statement dictionary and compares the original and
+label-eligible split counts with the EDA totals before publishing under
+`data/processed/ptbxl-1.0.3/t05-100hz-v1/`. Use `--output-dir` to choose
+another destination.
+
+| File | Contents |
+| --- | --- |
+| `index.jsonl` | One row per ECG, ordered by ECG ID. Includes patient, fold, split, source WFDB paths, source likelihoods, labels, masks, versions, quality flags and eligibility decisions. |
+| `signals.f32` | Packed little-endian float32 samples in mV for every ECG eligible for scoring. Each index row's zero-based `signal_row` locates its `[12, 1000]` array. |
+| `manifest.json` | Source and output SHA-256 checksums, signal shape and lead order, label order, and aggregate counts by split and exclusion reason. |
+
+`exclusion_reason` records the label decision. A fully masked ECG can still
+have a prepared signal. A waveform decision of `manual_review` or
+`unreadable` gives a null signal path and row. Quality flags name affected
+leads and indicate whether they block scoring. Select `supervised_eligible`
+within the desired split for labeled training or evaluation.
+
+The verified full release produced the following counts.
+
+| Split | Indexed | Label-eligible | Scorable waveforms | Supervised inputs |
+| --- | ---: | ---: | ---: | ---: |
+| Train | 17,418 | 17,073 | 17,417 | 17,072 |
+| Validation | 2,183 | 2,145 | 2,183 | 2,145 |
+| Test | 2,198 | 2,157 | 2,198 | 2,157 |
+
+Across the release, 411 ECGs had no mapped diagnosis and 13 had only
+unknown likelihoods. One training ECG had a constant lead and required
+manual review. All 204 ECGs with advisory clipping flags remained scorable.
+
+A run writes to a temporary sibling directory and publishes the completed
+directory with one rename. Repeating the command rebuilds the dataset and
+checks it against the published manifest and file hashes. Changed outputs
+require a new destination. Progress logs contain aggregate counts and a run ID.
+
+Run the six-ECG synthetic fixture and interruption checks with
+`uv run pytest -q tests/test_preprocess.py`. The fixture exercises the same
+command with `--fixture --output-dir PATH` and only generates 100 Hz WFDB pairs.
+
+## Run the review workflow (T06–T17)
+
+The local build uses the installed Python package, PostgreSQL 16 and a private
+S3-compatible RustFS bucket. Run these commands from the repository root with
+Docker Compose and uv installed. Use synthetic recordings and fixture weights
+for this milestone.
+
+```sh
+uv sync --locked
+export VP_LOCAL_PASSWORD="$(python3 -c 'import secrets; print(secrets.token_hex(24))')"
+. ./scripts/local-env.sh
+docker compose up -d --wait
+uv run python -m vitrapulse.service init --fixture-bundle
+uv run python -m vitrapulse.service user doctor
+uv run python -m vitrapulse.service user patient
+uv run python -m vitrapulse.service assign PATIENT_UUID DOCTOR_UUID
+uv run uvicorn vitrapulse.service.api:create_app --factory --no-access-log --host 127.0.0.1 --port 8000
+```
+
+Keep the password for the lifetime of the local volumes. Each user command prints
+that account’s ID and a newly generated access token to the provisioning terminal.
+Use separate browser sessions at `http://127.0.0.1:8000` for the two roles.
+Run `uv run python -m vitrapulse.service worker` in another terminal with the
+same environment. Add `--once` for one queued job or `--paused` to demonstrate
+manual review with scoring paused. The database records private object keys and
+checksums, the model bundle digest, clinical access events and signed versions.
+A client can reuse its UUID `Idempotency-Key` header to resume an interrupted
+upload. A worker crash releases its transaction lock for the next worker.
+
+Run the service and browser acceptance checks against disposable Docker volumes
+with these commands. On macOS, tests can use installed Google Chrome. On Linux
+install the Playwright browser first.
+
+```sh
+uv run playwright install --with-deps chromium
+./scripts/test-workflow.sh -q tests/test_review_workflow.py tests/test_browser.py
+```
+
+The script starts a fresh database and object store on ephemeral loopback ports,
+runs the tests and removes its own containers and volumes. For the local demo,
+`docker compose down` stops the services and keeps the data.
+
+Patient uploads accept paired WFDB files. The worker scores native 100 Hz
+inputs that pass signal checks. Readable 500 Hz patient recordings go to
+manual review at their original rate while the paired-release discrepancy is
+under review. CSV and DICOM adapters are available for device qualification.
+
+[Model, evaluation and Kaggle commands](docs/model.md) ·
+[Device and attribution checks](docs/waveforms.md)
