@@ -51,3 +51,25 @@ kaggle kernels output "$RUN_ID" --path "artifacts/kaggle-output/$VERSION"
 ```
 
 `QUEUED` means Kaggle is waiting for a worker. Download after the named version completes. The private job ends after validation and bundle creation. [Kaggle kernel metadata](https://github.com/Kaggle/kaggle-cli/blob/main/docs/kernels_metadata.md)
+
+## T19 controlled comparison
+
+The proposed change is two training epochs versus the one-epoch baseline. Use the same training source revision, seed 17, native 100 Hz data manifest, masks, preprocessing, model, optimizer, batch size, learning rate and threshold policy. Compare validation macro average precision as the primary endpoint and report per-target tradeoffs. Keep fold 10 sealed while choosing between runs.
+
+After the T18 dependency is complete, prepare the comparison from the baseline checkout with the same Kaggle command above, changing the job slug and passing `--epochs 2`. Use a separate download directory. Preserve the job version, settings and validation report for both runs. Compare each label's AUROC, average precision, sensitivity, specificity and precision alongside support. Review any loss in sensitivity against the clinical team's limits before adopting a change.
+
+[T20 device qualification, review cases and pilot report](pilot-review.md)
+
+Generate the comparison table from the two download directories:
+
+```sh
+uv run python -m vitrapulse.compare_runs "$BASELINE" "$EXPERIMENT"
+```
+
+To check a downloaded checkpoint against the worker, supply the run directory to the disposable integration workflow. It uploads the fixed synthetic WFDB pair through the API, runs the worker and compares all seven doctor-visible scores against the checkpoint with absolute tolerance `1e-7`.
+
+```sh
+VP_ACCEPTANCE_RUN="$BASELINE" ./scripts/test-workflow.sh -q tests/test_review_workflow.py::test_run_bundle_worker_parity
+```
+
+[T18 full-release audit and baseline run](baseline-run.md)

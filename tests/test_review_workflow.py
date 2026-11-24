@@ -265,3 +265,45 @@ def test_native_500hz_patient_trace_is_reviewable_while_scoring_is_gated(
     assert len(leads) == 12 and all(
         lead["rate_hz"] == 500 and len(lead["samples"]) == 5000 for lead in leads
     )
+
+
+def test_run_bundle_worker_parity(workflow):
+    """Use a downloaded Kaggle run when supplied, or a saved fixture in CI."""
+    import os
+    import shutil
+    from pathlib import Path
+
+    import numpy as np
+    import torch
+    import wfdb
+
+    from vitrapulse.bundle import load_bundle
+    from vitrapulse.model import BaselineCNN
+
+    w = workflow
+    bundle = w["store"].settings.bundle
+    if directory := os.getenv("VP_ACCEPTANCE_RUN"):
+        run = Path(directory)
+        shutil.copyfile(run / "bundle.pt", bundle)
+        state = torch.load(run / "checkpoint.pt", map_location="cpu", weights_only=True)
+        reference = BaselineCNN().eval()
+        reference.load_state_dict(state["weights"])
+        _, meta = load_bundle(bundle)
+        assert meta["run_id"] == state["settings"]["run_id"]
+    else:
+        reference, _ = load_bundle(bundle)
+    samples, _ = wfdb.rdsamp(str(w["files"][0].with_suffix("")))
+    with torch.inference_mode():
+        expected = reference(
+            torch.tensor(samples.T, dtype=torch.float32)[None]
+        ).sigmoid()[0]
+    recording = upload(w)
+    assert recording.status_code == 201
+    assert w["work"]()
+    result = w["client"].get(
+        f"/api/recordings/{recording.json()['id']}/scores", headers=auth(w, "doctor")
+    )
+    assert result.is_success
+    np.testing.assert_allclose(
+        result.json()["scores"], expected.numpy(), rtol=0, atol=1e-7
+    )
