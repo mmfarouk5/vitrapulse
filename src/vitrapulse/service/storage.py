@@ -57,6 +57,17 @@ class Store:
                     prepare=False,
                 )
                 db.execute("INSERT INTO schema_version VALUES (1)")
+            if not db.execute(
+                "SELECT 1 FROM schema_version WHERE version=2"
+            ).fetchone():
+                db.execute(
+                    "ALTER TABLE recording ADD COLUMN deleted boolean NOT NULL DEFAULT false"
+                )
+                db.execute(
+                    """CREATE INDEX recording_cleanup ON recording(created_at)
+                       WHERE deleted AND files!='[]'::jsonb"""
+                )
+                db.execute("INSERT INTO schema_version VALUES (2)")
 
     def check_private(self):
         bucket = self.settings.bucket

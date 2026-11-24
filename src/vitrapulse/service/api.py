@@ -47,7 +47,7 @@ CASE = """
  SELECT r.*, v.version, q.findings, q.repeat_requested
  FROM recording r LEFT JOIN review q ON q.recording_id=r.id
  LEFT JOIN LATERAL (SELECT max(version) AS version FROM signed_report WHERE recording_id=r.id) v ON true
- WHERE r.state!='uploading' AND ((%s='patient' AND r.patient_id=%s) OR
+ WHERE NOT r.deleted AND r.state!='uploading' AND ((%s='patient' AND r.patient_id=%s) OR
  (%s='doctor' AND EXISTS(SELECT 1 FROM doctor_assignment a WHERE a.patient_id=r.patient_id AND a.doctor_id=%s)))
 """
 
@@ -127,7 +127,7 @@ def create_app(store=None):
     def listing(actor=Depends(auth), db=Depends(db_session, scope="function")):
         audit(db, actor, None, "list")
         return [
-            summary(r)
+            {**summary(r), "created_at": r["created_at"]}
             for r in db.execute(
                 CASE + " ORDER BY r.created_at DESC", (actor["role"], actor["id"]) * 2
             )
@@ -189,6 +189,8 @@ def create_app(store=None):
         row = db.execute(
             "SELECT * FROM recording WHERE id=%s FOR UPDATE", (rid,)
         ).fetchone()
+        if row["deleted"]:
+            raise HTTPException(409, "This upload was deleted")
         if row["files"] != specs:
             raise HTTPException(409, "Upload key already used with different files")
         if row["state"] == "uploading":
@@ -210,6 +212,39 @@ def create_app(store=None):
                 )
         audit(db, actor, rid, "upload")
         return summary(case(db, actor, rid))
+
+    @app.delete("/api/recordings/{rid}", status_code=204)
+    def delete_recording(
+        rid: UUID, actor=Depends(auth), db=Depends(db_session, scope="function")
+    ):
+        if actor["role"] != "patient":
+            raise HTTPException(403, "Patient access required")
+        row = db.execute(
+            """SELECT deleted FROM recording WHERE id=%s AND patient_id=%s
+               AND state!='uploading' FOR UPDATE""",
+            (rid, actor["id"]),
+        ).fetchone()
+        if not row:
+            raise HTTPException(404, "Recording unavailable")
+        if row["deleted"]:
+            return
+        if db.execute(
+            "SELECT 1 FROM signed_report WHERE recording_id=%s", (rid,)
+        ).fetchone():
+            raise HTTPException(409, "A signed report exists for this recording")
+        db.execute(
+            """DELETE FROM explanation USING prediction p
+               WHERE explanation.prediction_id=p.id AND p.recording_id=%s""",
+            (rid,),
+        )
+        db.execute("DELETE FROM prediction WHERE recording_id=%s", (rid,))
+        db.execute("DELETE FROM review WHERE recording_id=%s", (rid,))
+        db.execute("DELETE FROM inference_job WHERE recording_id=%s", (rid,))
+        db.execute(
+            "UPDATE recording SET deleted=true,quality='[]',reason=NULL WHERE id=%s",
+            (rid,),
+        )
+        audit(db, actor, rid, "delete")
 
     @app.get("/api/recordings/{rid}")
     def detail(
@@ -356,7 +391,7 @@ def create_app(store=None):
     ):
         from vitrapulse.explanations import explain
 
-        row = case(db, actor, rid)
+        row = case(db, actor, rid, lock=True)
         pred = prediction(db, row)
         if payload.target not in LABEL_ORDER:
             raise HTTPException(422, "Unknown score target")

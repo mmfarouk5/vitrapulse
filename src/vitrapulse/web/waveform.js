@@ -42,7 +42,21 @@ export function waveformViewer(container, leads, signal) {
     const canvas = node('canvas');
     canvas.setAttribute('role', 'img');
     canvas.setAttribute('aria-label', 'Original lead ' + lead.name + ', ' + lead.rate_hz + ' Hz, ' + unit);
-    figure.append(cap, canvas);
+    const expand = node('button', 'Expand');
+    expand.className = 'expand';
+    expand.setAttribute('aria-label', 'Expand lead ' + lead.name);
+    let previousScroll;
+    expand.onclick = () => {
+      if (!figure.classList.contains('focused')) previousScroll = window.scrollY;
+      const focused = figure.classList.toggle('focused');
+      figure.parentElement.classList.toggle('focus-mode', focused);
+      expand.textContent = focused ? 'All leads' : 'Expand';
+      expand.setAttribute('aria-label', focused ? 'Return to all leads' : 'Expand lead ' + lead.name);
+      draw();
+      if (focused) container.scrollIntoView({block: 'start'});
+      else window.scrollTo(0, previousScroll);
+    };
+    figure.append(cap, canvas, expand);
     container.querySelector('.waves').append(figure);
     return canvas;
   });

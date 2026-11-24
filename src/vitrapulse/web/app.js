@@ -4,6 +4,10 @@ const logout = document.querySelector('#logout');
 const tokenKey = 'vitrapulse.session';
 let controller;
 let user;
+let mayLeave;
+let historyIndex = history.state?.index ?? 0;
+history.replaceState({index: historyIndex}, '');
+let restoringHistory = false;
 
 function clearSession() {
   sessionStorage.removeItem(tokenKey);
@@ -13,6 +17,7 @@ function clearSession() {
 }
 
 function nextView() {
+  mayLeave = null;
   controller?.abort();
   controller = new AbortController();
   workspace.replaceChildren();
@@ -76,15 +81,16 @@ function login(message = '') {
   };
 }
 
-function navigate(id) {
+async function navigate(id, intent) {
+  if (mayLeave && !await mayLeave()) return;
   const url = new URL(location.href);
   if (id) url.searchParams.set('recording', id);
   else url.searchParams.delete('recording');
-  if (url.href !== location.href) history.pushState({}, '', url);
-  return showWorkspace();
+  if (url.href !== location.href) history.pushState({index: ++historyIndex}, '', url);
+  return showWorkspace(intent);
 }
 
-async function showWorkspace() {
+async function showWorkspace(intent) {
   const signal = nextView();
   const id = new URL(location.href).searchParams.get('recording');
   const doctor = user.role === 'doctor';
@@ -100,7 +106,7 @@ async function showWorkspace() {
     const module = doctor ? await import('./doctor.js') : await import('./patient.js');
     if (signal.aborted) return;
     await module.render({
-      root: workspace, id, user, signal, navigate,
+      root: workspace, id, user, signal, navigate, intent, setLeaveGuard: guard => { mayLeave = guard; },
       api: (path, options = {}) => request(path, {...options, signal}),
     });
   } catch (error) {
@@ -114,12 +120,32 @@ async function showWorkspace() {
   }
 }
 
-logout.onclick = () => {
+logout.onclick = async () => {
+  if (mayLeave && !await mayLeave()) return;
   clearSession();
-  history.replaceState({}, '', '/');
+  history.replaceState({index: historyIndex}, '', '/');
   login();
 };
-window.addEventListener('popstate', () => user ? showWorkspace() : login());
+document.querySelector('.brand').onclick = event => {
+  if (!user || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  navigate();
+};
+window.addEventListener('popstate', async event => {
+  if (restoringHistory) {
+    restoringHistory = false;
+    return;
+  }
+  const targetIndex = event.state?.index ?? 0;
+  if (mayLeave && !await mayLeave()) {
+    restoringHistory = true;
+    history.go(historyIndex - targetIndex);
+    return;
+  }
+  historyIndex = targetIndex;
+  if (user) showWorkspace();
+  else login();
+});
 if (sessionStorage.getItem(tokenKey)) {
   try {
     user = await request('/me');

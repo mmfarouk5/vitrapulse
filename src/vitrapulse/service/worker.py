@@ -25,9 +25,21 @@ def original(store, recording):
 def process_one(store: Store, *, paused=False, loader=load_bundle) -> bool:
     start = time.monotonic()
     with store.connect() as db:
+        # Keep the manifest until every object delete succeeds, so cleanup can retry.
+        deleted = db.execute("""
+            SELECT id,files FROM recording WHERE deleted AND files!='[]'::jsonb
+            ORDER BY created_at LIMIT 1 FOR UPDATE SKIP LOCKED
+        """).fetchone()
+        if deleted:
+            for part in deleted["files"]:
+                store.objects.delete_object(
+                    Bucket=store.settings.bucket, Key=part["key"]
+                )
+            db.execute("UPDATE recording SET files='[]' WHERE id=%s", (deleted["id"],))
+            return True
         record = db.execute("""
             SELECT r.* FROM inference_job j JOIN recording r ON r.id=j.recording_id AND j.model_id=r.model_id
-            WHERE NOT j.done ORDER BY r.created_at LIMIT 1 FOR UPDATE OF j SKIP LOCKED
+            WHERE NOT r.deleted AND NOT j.done ORDER BY r.created_at LIMIT 1 FOR UPDATE OF r,j SKIP LOCKED
         """).fetchone()
         if not record:
             return False

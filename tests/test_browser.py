@@ -46,7 +46,7 @@ def upload(page: Page, files: list[Path]) -> str:
 
 def view_case(page: Page, recording: str) -> None:
     page.get_by_role("button", name="Refresh").click()
-    page.get_by_role("link", name=f"ECG {recording}").click()
+    page.get_by_role("link", name=f"ECG {recording}", exact=False).click()
     expect(page.get_by_role("img")).to_have_count(12)
     expect(page.get_by_role("button", name="Show scores")).to_be_enabled()
 
@@ -84,6 +84,14 @@ def test_browser_release_with_original_and_explanation(live_workflow, browser):
             doctor.get_by_role("img", name=f"Original lead {lead},", exact=False)
         ).to_be_visible()
     expect(doctor.locator("figcaption").first).to_contain_text("100 Hz")
+    doctor.set_viewport_size({"width": 1440, "height": 900})
+    doctor.get_by_role("button", name="Side-by-side findings").click()
+    expect(doctor.locator("#case")).to_have_class("split")
+    doctor.set_viewport_size({"width": 390, "height": 844})
+    doctor.get_by_role("button", name="Expand lead V6", exact=True).click()
+    expect(doctor.get_by_role("img")).to_have_count(1)
+    doctor.get_by_role("button", name="Return to all leads").click()
+    expect(doctor.get_by_role("img")).to_have_count(12)
     doctor.get_by_label("Time window").select_option("2")
     doctor.get_by_label("Start time").fill("1")
     doctor.get_by_label("Voltage per division").select_option("2")
@@ -96,8 +104,7 @@ def test_browser_release_with_original_and_explanation(live_workflow, browser):
     originals = doctor.locator("canvas").evaluate_all(
         "(canvases) => canvases.map(c => c.toDataURL())"
     )
-    doctor.get_by_label("Target to explain").select_option("MI")
-    doctor.get_by_role("button", name="Explain this score").click()
+    doctor.get_by_role("button", name="Explain MI", exact=True).click()
     expect(doctor.get_by_text("MI attribution", exact=False)).to_be_visible(
         timeout=30000
     )
@@ -111,7 +118,12 @@ def test_browser_release_with_original_and_explanation(live_workflow, browser):
     )
 
     doctor.get_by_label("Findings", exact=True).fill("Private fixture draft")
-    doctor.get_by_role("button", name="Save draft").click()
+    doctor.get_by_role("button", name="Sign out").click()
+    doctor.get_by_role("button", name="Stay", exact=True).click()
+    expect(doctor.get_by_label("Findings", exact=True)).to_have_value(
+        "Private fixture draft"
+    )
+    doctor.get_by_role("button", name="Save draft", exact=True).click()
     expect(doctor.get_by_text("Draft saved.")).to_be_visible()
     patient.get_by_role("button", name="Refresh").click()
     expect(patient.get_by_role("button", name="Open signed report")).to_have_count(0)
@@ -142,7 +154,9 @@ def test_browser_release_with_original_and_explanation(live_workflow, browser):
     expect(doctor.get_by_text("Signed report released", exact=False)).to_be_visible()
     patient.get_by_role("button", name="Refresh").click()
     expect(patient.get_by_role("heading", name="Report ready")).to_be_visible()
-    patient.get_by_role("button", name="Open signed report").click()
+    patient.set_viewport_size({"width": 390, "height": 844})
+    expect(patient.get_by_role("button", name="Open signed report")).to_be_in_viewport()
+    patient.get_by_role("button", name="View signed report", exact=True).click()
     expect(
         patient.get_by_text("Signed synthetic observation outside the target list.")
     ).to_be_visible()
@@ -188,7 +202,9 @@ def test_browser_repeat_and_assigned_queue(live_workflow, browser):
     expect(patient.get_by_role("heading", name="Repeat ECG requested")).to_be_visible()
     expect(patient.get_by_role("button", name="Open signed report")).to_have_count(0)
     unassigned = sign_in(browser, live_workflow, "doctor2")
-    expect(unassigned.get_by_role("link", name=f"ECG {recording}")).to_have_count(0)
+    expect(
+        unassigned.get_by_role("link", name=f"ECG {recording}", exact=False)
+    ).to_have_count(0)
     unassigned.goto(live_workflow["base_url"] + "/?recording=" + recording)
     expect(unassigned.get_by_role("alert")).to_be_visible()
     expect(unassigned.get_by_role("button", name="Sign and release")).to_have_count(0)
@@ -211,3 +227,49 @@ def test_browser_manual_release_after_worker_failure(live_workflow, browser):
     patient.get_by_role("button", name="Refresh").click()
     patient.get_by_role("button", name="Open signed report").click()
     expect(patient.get_by_text("Fixture report from manual review.")).to_be_visible()
+
+
+def test_unsaved_findings_and_queue_filter(live_workflow, browser):
+    patient = sign_in(browser, live_workflow, "patient")
+    recording = upload(patient, live_workflow["files"])
+    live_workflow["work"]()
+    doctor = sign_in(browser, live_workflow, "doctor")
+    doctor.get_by_role("checkbox", name="Waiting for doctor (1)").check()
+    view_case(doctor, recording)
+    findings = doctor.get_by_label("Findings", exact=True)
+    findings.fill("Draft retained during navigation")
+    doctor.go_back()
+    doctor.get_by_role("button", name="Stay", exact=True).click()
+    expect(doctor).to_have_url(
+        live_workflow["base_url"].rstrip("/") + "/?recording=" + recording
+    )
+    expect(findings).to_have_value("Draft retained during navigation")
+    doctor.get_by_role("link", name="VitraPulse home").click()
+    doctor.get_by_role("button", name="Save draft and continue").click()
+    view_case(doctor, recording)
+    expect(findings).to_have_value("Draft retained during navigation")
+    findings.fill("Discard this edit")
+    doctor.get_by_role("link", name="VitraPulse home").click()
+    doctor.get_by_role("button", name="Discard changes").click()
+    view_case(doctor, recording)
+    expect(findings).to_have_value("Draft retained during navigation")
+
+
+def test_patient_deletes_upload_waiting_for_review(live_workflow, browser):
+    patient = sign_in(browser, live_workflow, "patient")
+    recording = upload(patient, live_workflow["files"])
+    assert live_workflow["work"]()
+    patient.get_by_role("button", name="Refresh").click()
+    expect(patient.get_by_role("heading", name="Waiting for doctor")).to_be_visible()
+    doctor = sign_in(browser, live_workflow, "doctor")
+    link = doctor.get_by_role("link", name=f"ECG {recording}", exact=False)
+    expect(link).to_be_visible()
+    remove = patient.get_by_role("button", name="Delete upload")
+    patient.once("dialog", lambda dialog: dialog.dismiss())
+    remove.click()
+    expect(remove).to_be_enabled()
+    patient.once("dialog", lambda dialog: dialog.accept())
+    remove.click()
+    expect(patient.get_by_text("No recordings yet.")).to_be_visible()
+    doctor.get_by_role("button", name="Refresh").click()
+    expect(link).to_have_count(0)

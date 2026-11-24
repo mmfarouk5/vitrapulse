@@ -61,6 +61,7 @@ def test_private_workflow(workflow):
     with ThreadPoolExecutor(2) as pool:
         results = list(pool.map(lambda _: sign(), range(2)))
     assert [r.json()["version"] for r in results] == [1, 1]
+    assert c.delete(path, headers=p).status_code == 409
     assert c.get(path, headers=p).json()["status"] == "Report ready"
     assert c.get(path + "/report", headers=p).json()["findings"] == payload["findings"]
     assert (
@@ -307,3 +308,48 @@ def test_run_bundle_worker_parity(workflow):
     np.testing.assert_allclose(
         result.json()["scores"], expected.numpy(), rtol=0, atol=1e-7
     )
+
+
+@pytest.mark.parametrize("processed", [False, True])
+def test_patient_deletes_unsigned_upload(workflow, processed):
+    w = workflow
+    client = w["client"]
+    key = uuid4()
+    rid = upload(w, key=key).json()["id"]
+    path = "/api/recordings/" + rid
+    patient, doctor = auth(w, "patient"), auth(w, "doctor")
+    if processed:
+        assert w["work"]()
+        assert client.put(
+            path + "/draft", json={"findings": "Draft"}, headers=doctor
+        ).is_success
+        assert client.post(
+            path + "/explanations", json={"target": "MI"}, headers=doctor
+        ).is_success
+    assert client.delete(path).status_code == 401
+    assert client.delete(path, headers=doctor).status_code == 403
+    assert client.delete(path, headers=auth(w, "patient2")).status_code == 404
+    assert client.delete(path, headers=patient).status_code == 204
+    assert client.delete(path, headers=patient).status_code == 204
+    assert upload(w, key=key).status_code == 409
+    for actor in (patient, doctor):
+        assert client.get("/api/recordings", headers=actor).json() == []
+        assert client.get(path, headers=actor).status_code == 404
+    assert client.get(path + "/original", headers=doctor).status_code == 404
+    assert (
+        client.post(
+            path + "/release",
+            json={"findings": "Late", "expected_version": 0},
+            headers=doctor,
+        ).status_code
+        == 404
+    )
+    assert w["work"]()
+    assert not w["work"]()
+    store = w["store"]
+    assert not store.objects.list_objects_v2(Bucket=store.settings.bucket).get(
+        "Contents"
+    )
+    with store.connect() as db:
+        for table in ("inference_job", "prediction", "explanation", "review"):
+            assert db.execute(f"SELECT count(*) AS n FROM {table}").fetchone()["n"] == 0
