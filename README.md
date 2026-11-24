@@ -191,9 +191,10 @@ available locally, select both `data/raw/records100/00000/00008_lr.hea` and
 `00008_lr.dat` from the same directory. As the doctor, open the recording,
 review it and release a report. Refresh the patient view to see the report.
 
-The launcher uses the downloaded T18 bundle when present and fixture weights
-otherwise. Ctrl+C stops the worker, API and dedicated Docker services. Run the
-same command again to reuse the local accounts and recordings. Keep the private
+The launcher uses the trained T18 model included in the repository at
+`models/t18-baseline/bundle.pt`. You can start the demo without downloading
+PTB-XL or training a model. Ctrl+C stops the worker, API and dedicated Docker
+services. Run the same command again to reuse the local accounts and recordings. Keep the private
 files in `artifacts/local/launcher/` alongside the Docker volumes.
 Set `VP_WEB_PORT=8001` before the command if port 8000 is in use.
 

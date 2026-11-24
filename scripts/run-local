@@ -15,6 +15,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 STATE = ROOT / "artifacts/local/launcher"
+BUNDLE = ROOT / "models/t18-baseline/bundle.pt"
 COMPOSE = ["docker", "compose", "-p", "vitrapulse-local-demo"]
 WITH_ENV = ["sh", "-ec", '. ./scripts/local-env.sh; exec "$@"', "local-demo"]
 PYTHON = str(ROOT / ".venv/bin/python")
@@ -44,6 +45,8 @@ def account(role):
 
 def launch():
     os.chdir(ROOT)
+    if not BUNDLE.is_file():
+        sys.exit(f"Missing tracked model bundle: {BUNDLE}")
     os.umask(0o077)
     STATE.mkdir(parents=True, exist_ok=True)
     with ExitStack() as stack:
@@ -68,11 +71,8 @@ def launch():
             VP_LOCAL_PASSWORD=password.read_text(),
             VP_POSTGRES_PORT="0",
             VP_OBJECT_PORT="0",
+            VP_BUNDLE=str(BUNDLE),
         )
-        baseline = ROOT / "artifacts/t18-baseline/1/bundle.pt"
-        fixture = STATE / "fixture.pt"
-        bundle = baseline if baseline.is_file() else fixture
-        os.environ["VP_BUNDLE"] = str(bundle)
         stack.callback(subprocess.run, [*COMPOSE, "down"])
         subprocess.run([*COMPOSE, "up", "-d", "--wait"], check=True)
         for service, internal, variable in [
@@ -83,10 +83,7 @@ def launch():
                 [*COMPOSE, "port", service, internal], text=True
             )
             os.environ[variable] = address.strip().rsplit(":", 1)[1]
-        subprocess.run(
-            [*SERVICE, "init", *(["--fixture-bundle"] if bundle == fixture else [])],
-            check=True,
-        )
+        subprocess.run([*SERVICE, "init"], check=True)
         patient, doctor = account("patient"), account("doctor")
         subprocess.run([*SERVICE, "assign", patient["id"], doctor["id"]], check=True)
 
@@ -108,7 +105,7 @@ def launch():
         )
         stack.callback(stop, api)
         print(
-            f"Open http://127.0.0.1:{port} in two browser sessions. Model: {bundle.name}",
+            f"Open http://127.0.0.1:{port} in two browser sessions. Model: {BUNDLE.parent.name}",
             flush=True,
         )
         if sys.stdout.isatty():
