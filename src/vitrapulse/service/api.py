@@ -202,19 +202,16 @@ def create_app(store=None):
     def upload(
         files: list[UploadFile] = File(),
         format: str = Form("wfdb"),
-        doctor_id: UUID | None = Form(None),
+        doctor_id: UUID = Form(),
         idempotency_key: UUID | None = Header(None),
         actor=Depends(auth),
         db=Depends(db_session, scope="function"),
     ):
         if actor["role"] != "patient":
             raise HTTPException(403, "Patient access required")
-        if (
-            doctor_id is not None
-            and not db.execute(
-                "SELECT id FROM app_user WHERE id=%s AND role='doctor'", (doctor_id,)
-            ).fetchone()
-        ):
+        if not db.execute(
+            "SELECT id FROM app_user WHERE id=%s AND role='doctor'", (doctor_id,)
+        ).fetchone():
             raise HTTPException(422, "Choose an available doctor")
         if format != "wfdb" or len(files) != 2:
             raise HTTPException(422, "Select a paired WFDB header and data file")

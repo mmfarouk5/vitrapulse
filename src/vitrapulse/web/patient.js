@@ -14,7 +14,7 @@ export async function render({root, api, id, navigate, signal, intent}) {
           <label for="pair">Recording files</label>
           <input class="file-picker" type="file" multiple accept=".hea,.dat" id="pair" aria-describedby="requirements pair-error">
           <label for="reviewer">Reviewing doctor</label>
-          <select id="reviewer" aria-describedby="reviewer-status" disabled>
+          <select id="reviewer" aria-describedby="reviewer-status" required disabled>
             <option value="">Loading doctors…</option>
           </select>
           <p id="reviewer-status" class="field-hint" role="status"></p>
@@ -38,57 +38,87 @@ export async function render({root, api, id, navigate, signal, intent}) {
   const reviewerStatus = root.querySelector('#reviewer-status');
   const button = form.querySelector('button');
   let uploadKey;
+  let loadingDoctors = false;
+  function updateUploadButton() {
+    button.disabled = loadingDoctors || reviewer.disabled || !reviewer.value || pair.disabled;
+  }
   async function loadDoctors() {
-    button.disabled = true;
+    if (loadingDoctors || pair.disabled) return;
+    loadingDoctors = true;
     reviewer.disabled = true;
+    updateUploadButton();
     try {
       const {doctors, assigned_doctor_id} = await api('/doctors');
       if (signal.aborted) return;
       const current = reviewer.value;
-      const assigned = doctors.find(doctor => doctor.id === assigned_doctor_id);
       reviewer.replaceChildren(new Option(
-        assigned ? 'Assigned doctor (' + assigned.label + ')' :
-          doctors.length ? 'No doctor selected' : 'No doctors available',
-        '',
+        doctors.length ? 'Select a reviewing doctor' : 'No doctors available', '',
       ));
-      for (const doctor of doctors) reviewer.add(new Option(doctor.label, doctor.id));
+      for (const doctor of doctors) {
+        const label = doctor.label + (doctor.id === assigned_doctor_id ? ' (assigned doctor)' : '');
+        reviewer.add(new Option(label, doctor.id));
+      }
       if (doctors.some(doctor => doctor.id === current)) reviewer.value = current;
       if (reviewer.value !== current) uploadKey = undefined;
-      reviewerStatus.textContent = '';
+      reviewerStatus.textContent = doctors.length
+        ? 'Select a doctor before uploading your recording.'
+        : 'No doctors available. Select Refresh to try again.';
     } catch {
       if (signal.aborted) return;
-      if (!reviewer.value) reviewer.options[0].text = 'Use existing assignment';
+      reviewer.replaceChildren(new Option('No doctors available', ''));
+      uploadKey = undefined;
       reviewerStatus.textContent = 'Could not load doctors. Select Refresh to try again.';
     } finally {
+      loadingDoctors = false;
       if (!signal.aborted) {
         reviewer.disabled = reviewer.options.length < 2;
-        button.disabled = false;
+        updateUploadButton();
       }
     }
   }
   function chooseFiles() {
-    pair.focus();
-    pair.scrollIntoView({block: 'center'});
+    root.querySelector('.upload-panel').scrollIntoView({block: 'start'});
+    pair.focus({preventScroll: true});
+    try {
+      pair.showPicker();
+    } catch {
+      // Browsers may require a fresh click to open the native file chooser.
+      // Keep the focused input visible so the patient can select files directly.
+      pair.scrollIntoView({block: 'center'});
+    }
+  }
+  let deleting = false;
+  function deleteAction(record, repeat = false) {
+    return action(repeat ? 'Upload repeat ECG' : 'Delete upload', async event => {
+      if (deleting || pair.disabled) return;
+      const message = repeat
+        ? 'Delete ECG ' + record.id + ' and upload a new recording? This cannot be undone.'
+        : 'Delete ECG ' + record.id + '? This removes it from doctor review and cannot be undone.';
+      if (!window.confirm(message)) return;
+      const control = event.currentTarget;
+      deleting = true;
+      control.disabled = true;
+      try {
+        await api('/recordings/' + encodeURIComponent(record.id), {method: 'DELETE'});
+        if (!signal.aborted) {
+          if (repeat) await navigate(undefined, 'repeat');
+          else await navigate(record.id === id ? undefined : id);
+        }
+      } catch (error) {
+        if (!signal.aborted) {
+          alert.textContent = error.message;
+          control.disabled = false;
+        }
+      } finally {
+        deleting = false;
+      }
+    });
   }
   function rowAction(record) {
     if (record.status === 'Report ready') return action('View signed report', () => navigate(record.id, 'report'));
     const buttons = document.createDocumentFragment();
-    if (record.status === 'Repeat ECG requested') buttons.append(action('Upload repeat ECG', chooseFiles));
-    const remove = action('Delete upload', async () => {
-      if (!window.confirm('Delete ECG ' + record.id + '? This removes it from doctor review and cannot be undone.')) return;
-      remove.disabled = true;
-      try {
-        await api('/recordings/' + encodeURIComponent(record.id), {method: 'DELETE'});
-        if (!signal.aborted) await navigate(record.id === id ? undefined : id);
-      } catch (error) {
-        if (!signal.aborted) {
-          detail.replaceChildren(node('p', error.message, 'notice'));
-          displayedStatus = undefined;
-          remove.disabled = false;
-        }
-      }
-    });
-    buttons.append(remove);
+    if (record.status === 'Repeat ECG requested') buttons.append(deleteAction(record, true));
+    buttons.append(deleteAction(record));
     return buttons;
   }
   let listKey;
@@ -127,7 +157,7 @@ export async function render({root, api, id, navigate, signal, intent}) {
         detail.append(open);
         if (intent === 'report') { intent = undefined; open.click(); }
       } else if (item.status === 'Repeat ECG requested') {
-        detail.append(node('p', 'Your doctor requested a new ECG. Upload a new recording when it is available.'), action('Upload repeat ECG', chooseFiles));
+        detail.append(node('p', 'Your doctor requested a new ECG. Upload a new recording when it is available.'), deleteAction(item, true));
       }
     } catch (error) {
       if (!signal.aborted) {
@@ -139,10 +169,10 @@ export async function render({root, api, id, navigate, signal, intent}) {
     }
   }
   root.querySelector('#refresh').onclick = () => {
-    if (!button.disabled) void loadDoctors();
+    if (!pair.disabled && !deleting) void loadDoctors();
     return refresh();
   };
-  reviewer.onchange = () => { uploadKey = undefined; };
+  reviewer.onchange = () => { uploadKey = undefined; updateUploadButton(); };
   pair.onchange = () => { uploadKey = undefined; validate(); };
   function validate() {
     alert.textContent = '';
@@ -171,7 +201,7 @@ export async function render({root, api, id, navigate, signal, intent}) {
   }
   form.onsubmit = async (event) => {
     event.preventDefault();
-    if (button.disabled) return;
+    if (button.disabled || deleting || reviewer.disabled || !reviewer.value) return;
     const files = validate();
     if (!files) return;
     const reviewerWasDisabled = reviewer.disabled;
@@ -181,7 +211,7 @@ export async function render({root, api, id, navigate, signal, intent}) {
     reviewer.disabled = true;
     const body = new FormData();
     body.append('format', 'wfdb');
-    if (reviewer.value) body.append('doctor_id', reviewer.value);
+    body.append('doctor_id', reviewer.value);
     for (const file of files) body.append('files', file);
     try {
       uploadKey ??= crypto.randomUUID();
@@ -190,13 +220,14 @@ export async function render({root, api, id, navigate, signal, intent}) {
     } catch (error) {
       if (!signal.aborted) {
         alert.textContent = error.message;
-        button.disabled = false;
         button.textContent = 'Upload recording';
         pair.disabled = false;
         reviewer.disabled = reviewerWasDisabled;
+        updateUploadButton();
       }
     }
   };
+  if (intent === 'repeat') chooseFiles();
   await Promise.all([refresh(), loadDoctors()]);
   if (signal.aborted) return;
   const timer = window.setInterval(refresh, 5000);

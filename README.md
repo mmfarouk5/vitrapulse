@@ -229,8 +229,8 @@ enter an invitation issued for their email. Each invitation is single-use and
 expires after 48 hours. Both roles then sign in with their email and password.
 Use separate browser sessions at `http://127.0.0.1:8000` for the two roles.
 
-Patients can choose a reviewing doctor when uploading a recording. To set a
-default doctor, use `uv run python -m vitrapulse.service assign PATIENT_UUID DOCTOR_UUID`.
+Patients must select a reviewing doctor before uploading each recording. To mark
+a doctor as assigned in the list, use `uv run python -m vitrapulse.service assign PATIENT_UUID DOCTOR_UUID`.
 Doctors can check **Hide signed reports** to filter their review queue.
 The authenticated `/api/me` response includes the account ID. Existing
 token-based accounts can use the token option on the sign-in screen or add an

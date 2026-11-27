@@ -77,7 +77,21 @@ def test_email_registration_and_login(live_workflow, browser):
         expect(page.get_by_role("heading", name=heading)).to_be_visible()
 
 
+def select_assigned_doctor(page: Page) -> None:
+    reviewer = page.get_by_label("Reviewing doctor", exact=True)
+    expect(reviewer).to_be_enabled()
+    reviewer.select_option(
+        value=reviewer.locator("option")
+        .filter(has_text="(assigned doctor)")
+        .get_attribute("value")
+    )
+
+
 def upload(page: Page, files: list[Path]) -> str:
+    reviewer = page.get_by_label("Reviewing doctor", exact=True)
+    expect(reviewer).to_be_enabled()
+    if not reviewer.input_value():
+        select_assigned_doctor(page)
     page.get_by_label("Recording files").set_input_files(files)
     page.get_by_role("button", name="Upload recording").click()
     expect(page.get_by_role("heading", name="Received", exact=True)).to_be_visible()
@@ -99,6 +113,37 @@ def payload_keys(payload):
     elif isinstance(payload, list):
         for item in payload:
             yield from payload_keys(item)
+
+
+def test_patient_must_select_reviewing_doctor(live_workflow, browser):
+    patient = sign_in(browser, live_workflow, "patient")
+    reviewer = patient.get_by_label("Reviewing doctor", exact=True)
+    submit = patient.get_by_role("button", name="Upload recording")
+    expect(reviewer).to_be_enabled()
+    expect(reviewer).to_have_value("")
+    patient.get_by_label("Recording files").set_input_files(live_workflow["files"])
+    expect(submit).to_be_disabled()
+    select_assigned_doctor(patient)
+    expect(submit).to_be_enabled()
+    reviewer.select_option("")
+    expect(submit).to_be_disabled()
+
+    patient.route(
+        "**/api/doctors",
+        lambda route: route.fulfill(json={"doctors": [], "assigned_doctor_id": None}),
+    )
+    patient.get_by_role("button", name="Refresh").click()
+    expect(
+        patient.get_by_text("No doctors available. Select Refresh to try again.")
+    ).to_be_visible()
+    expect(reviewer).to_be_disabled()
+    expect(submit).to_be_disabled()
+    patient.unroute("**/api/doctors")
+    patient.get_by_role("button", name="Refresh").click()
+    expect(reviewer).to_be_enabled()
+    expect(submit).to_be_disabled()
+    select_assigned_doctor(patient)
+    upload(patient, live_workflow["files"])
 
 
 def test_patient_selects_reviewer_and_doctor_hides_signed_reports(
@@ -274,8 +319,10 @@ def test_browser_release_with_original_and_explanation(live_workflow, browser):
     expect(other.get_by_role("button", name="Open signed report")).to_have_count(0)
 
 
-def test_browser_repeat_and_assigned_queue(live_workflow, browser):
+@pytest.mark.parametrize("repeat_area", ["#detail", "#records"])
+def test_browser_repeat_and_assigned_queue(live_workflow, browser, repeat_area):
     patient = sign_in(browser, live_workflow, "patient")
+    select_assigned_doctor(patient)
     patient.get_by_label("Recording files").set_input_files(live_workflow["files"][0])
     patient.get_by_role("button", name="Upload recording").click()
     expect(patient.get_by_role("alert")).to_contain_text("Choose both")
@@ -300,6 +347,43 @@ def test_browser_repeat_and_assigned_queue(live_workflow, browser):
     expect(unassigned.get_by_role("alert")).to_be_visible()
     expect(unassigned.get_by_role("button", name="Sign and release")).to_have_count(0)
     expect(unassigned.get_by_role("img")).to_have_count(0)
+
+    patient.set_viewport_size({"width": 390, "height": 844})
+    patient.evaluate("""() => {
+        window.repeatPickerOpened = false;
+        HTMLInputElement.prototype.showPicker = function () {
+            window.repeatPickerOpened = this.id === 'pair';
+        };
+    }""")
+    repeat = patient.locator(repeat_area).get_by_role(
+        "button", name="Upload repeat ECG"
+    )
+    patient.once("dialog", lambda dialog: dialog.dismiss())
+    repeat.click()
+    expect(repeat).to_be_enabled()
+    patient.get_by_label("Recording files").set_input_files(live_workflow["files"])
+    patient.once("dialog", lambda dialog: dialog.accept())
+    repeat.click()
+    expect(patient.get_by_text("No recordings yet.")).to_be_visible()
+    expect(patient.get_by_label("Recording files")).to_be_focused()
+    expect(patient.get_by_label("Recording files")).to_be_in_viewport()
+    assert patient.evaluate("window.repeatPickerOpened")
+    assert (
+        patient.get_by_label("Recording files").evaluate(
+            "(input) => input.files.length"
+        )
+        == 0
+    )
+    doctor.get_by_role("button", name="Refresh").click()
+    expect(
+        doctor.get_by_role("link", name=f"ECG {recording}", exact=False)
+    ).to_have_count(0)
+    replacement = upload(patient, live_workflow["files"])
+    assert replacement != recording
+    doctor.get_by_role("button", name="Refresh").click()
+    expect(
+        doctor.get_by_role("link", name=f"ECG {replacement}", exact=False)
+    ).to_be_visible()
 
 
 def test_browser_manual_release_after_worker_failure(live_workflow, browser):

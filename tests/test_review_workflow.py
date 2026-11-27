@@ -9,7 +9,13 @@ def auth(w, role):
     return {"Authorization": "Bearer " + w["tokens"][role]}
 
 
-def upload(w, *, key=None, payload=None, doctor_id=None):
+def upload(w, *, key=None, payload=None, doctor_id="assigned"):
+    if doctor_id == "assigned":
+        doctor_id = (
+            w["client"]
+            .get("/api/doctors", headers=auth(w, "patient"))
+            .json()["assigned_doctor_id"]
+        )
     parts = payload or [(p.name, p.read_bytes()) for p in w["files"]]
     return w["client"].post(
         "/api/recordings",
@@ -43,7 +49,11 @@ def test_email_accounts_and_session_boundaries(workflow):
     assert c.get("/api/me").json()["role"] == "patient"
     parts = [("files", (file.name, file.read_bytes())) for file in workflow["files"]]
     assert c.post("/api/recordings", files=parts).status_code == 403
-    recording = c.post("/api/recordings", headers=headers, files=parts)
+    assert c.post("/api/recordings", headers=headers, files=parts).status_code == 422
+    selected = c.get("/api/doctors").json()["doctors"][0]["id"]
+    recording = c.post(
+        "/api/recordings", headers=headers, files=parts, data={"doctor_id": selected}
+    )
     assert recording.status_code == 201, recording.text
     assert (
         c.get("/api/me", headers={"X-VitraPulse-Account": str(uuid4())}).status_code
@@ -81,7 +91,16 @@ def test_email_accounts_and_session_boundaries(workflow):
             "INSERT INTO doctor_assignment VALUES (%s,%s)",
             (patient.json()["id"], registered_doctor.json()["id"]),
         )
-    assert c.get("/api/recordings").json()[0]["id"] == recording.json()["id"]
+    assert c.get("/api/recordings").json() == []
+    selected_role = next(
+        role
+        for role in ("doctor", "doctor2")
+        if c.get("/api/me", headers=auth(workflow, role)).json()["id"] == selected
+    )
+    assert (
+        c.get("/api/recordings", headers=auth(workflow, selected_role)).json()[0]["id"]
+        == recording.json()["id"]
+    )
     assert c.post("/api/auth/register", headers=headers, json=doctor).status_code == 403
     assert c.post("/api/auth/logout", headers=headers).status_code == 204
     assert (
@@ -111,14 +130,15 @@ def test_patient_selects_doctor_for_one_recording(workflow):
     assert {doctor["id"] for doctor in directory["doctors"]} == {default, selected}
 
     key = uuid4()
-    for invalid in (patient, str(uuid4()), "not-a-uuid"):
+    for invalid in (None, "", patient, str(uuid4()), "not-a-uuid"):
         assert upload(w, key=key, doctor_id=invalid).status_code == 422
+    assert c.get("/api/recordings", headers=auth(w, "patient")).json() == []
     item = upload(w, key=key, doctor_id=selected)
     assert item.status_code == 201, item.text
     assert upload(w, key=key, doctor_id=selected).json() == item.json()
     assert upload(w, key=key, doctor_id=default).status_code == 409
-    assert upload(w, key=key).status_code == 409
-    fallback = upload(w).json()["id"]
+    assert upload(w, key=key, doctor_id=None).status_code == 422
+    fallback = upload(w, doctor_id=default).json()["id"]
     rid = item.json()["id"]
     path = "/api/recordings/" + rid
     for role, expected in (("doctor", fallback), ("doctor2", rid)):
