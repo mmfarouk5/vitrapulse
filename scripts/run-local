@@ -76,6 +76,20 @@ def account(role):
         staged.write_text(output)
         staged.replace(path)
     credentials = json.loads(path.read_text())
+    status = json.loads(
+        subprocess.check_output([*SERVICE, "user-info", credentials["id"]], text=True)
+    )
+    if status["deleted"]:
+        # Do not restore deleted demo accounts or keep their old credentials.
+        staged = path.with_suffix(".tmp")
+        staged.write_text(json.dumps({"id": credentials["id"], "deleted": True}) + "\n")
+        staged.replace(path)
+        return None
+    if status["email"] and credentials.get("email") != status["email"]:
+        credentials["email"] = status["email"]
+        staged = path.with_suffix(".tmp")
+        staged.write_text(json.dumps(credentials) + "\n")
+        staged.replace(path)
     if "email" not in credentials:
         credentials.update(
             email=f"{role}@vitrapulse.test", password=secrets.token_urlsafe(18)
@@ -123,7 +137,10 @@ def launch():
         os.environ.update(env)
         subprocess.run([*SERVICE, "init"], check=True)
         patient, doctor = account("patient"), account("doctor")
-        subprocess.run([*SERVICE, "assign", patient["id"], doctor["id"]], check=True)
+        if patient and doctor:
+            subprocess.run(
+                [*SERVICE, "assign", patient["id"], doctor["id"]], check=True
+            )
 
         worker = subprocess.Popen([*SERVICE, "worker"])
         stack.callback(stop, worker)
@@ -147,11 +164,19 @@ def launch():
             flush=True,
         )
         if sys.stdout.isatty():
-            print(
-                f"Patient: {patient['email']}  Password: {patient['password']}\n"
-                f"Doctor:  {doctor['email']}  Password: {doctor['password']}",
-                flush=True,
-            )
+            for role, credentials in (("Patient", patient), ("Doctor", doctor)):
+                if credentials and "password" in credentials:
+                    print(
+                        f"{role}: {credentials['email']}  Password: {credentials['password']}",
+                        flush=True,
+                    )
+                elif credentials:
+                    print(f"{role}: use your existing email and password.", flush=True)
+                else:
+                    print(
+                        f"Default {role.lower()} account was deleted. Register a new account if needed.",
+                        flush=True,
+                    )
         else:
             print(
                 f"Private demo credentials: {STATE}/patient.json and doctor.json",

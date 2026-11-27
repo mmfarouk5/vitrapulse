@@ -234,7 +234,23 @@ a doctor as assigned in the list, use `uv run python -m vitrapulse.service assig
 Doctors can check **Hide signed reports** to filter their review queue.
 The authenticated `/api/me` response includes the account ID. Existing
 token-based accounts can use the token option on the sign-in screen or add an
-email and password with `uv run python -m vitrapulse.service set-password USER_UUID EMAIL`.
+email and password in **Settings** (or with `uv run python -m vitrapulse.service set-password USER_UUID EMAIL`).
+
+Both workspaces have a **Settings** page to change your name and sign-in email.
+Email accounts require the current password to save changes or delete the account.
+The updated email is used for the next sign-in; email ownership verification
+is not part of this local deployment. Deletion revokes all sessions and access
+tokens and removes the profile name and credentials. Clinical records, signed
+reports and audit history are retained under the internal account ID. Doctors
+must complete open ECG reviews before account deletion and are removed from the
+reviewing doctor list after deletion. The launcher does not restore a deleted
+demo account when restarted.
+
+Use the theme button in the navigation bar to switch between light and dark mode.
+Your browser saves your theme choice across visits. The home page has an animated,
+illustrative ECG and an interactive upload/review/report preview without patient data.
+Restart the local launcher or run `uv run python -m vitrapulse.service init`
+with the configured environment before using settings on an existing database.
 
 Run `uv run python -m vitrapulse.service worker` in another terminal with the
 same environment. Add `--once` for one queued job or `--paused` to demonstrate
@@ -249,7 +265,7 @@ install the Playwright browser first.
 
 ```sh
 uv run playwright install --with-deps chromium
-./scripts/test-workflow.sh -q tests/test_review_workflow.py tests/test_browser.py
+./scripts/test-workflow.sh -q tests/test_review_workflow.py tests/test_account_settings.py tests/test_browser.py
 ```
 
 The script starts a fresh database and object store on ephemeral loopback ports,

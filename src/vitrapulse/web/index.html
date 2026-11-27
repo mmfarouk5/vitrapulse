@@ -11,7 +11,12 @@
   <header class="bar">
     <div class="bar-inner">
       <a class="brand" href="/" aria-label="VitraPulse home"><span class="brand-mark" aria-hidden="true">∿</span>VitraPulse</a>
-      <div class="account"><span id="role" hidden></span><button id="logout" class="quiet" type="button" hidden>Sign out</button></div>
+      <div class="account">
+        <span id="account-name" hidden></span><span id="role" hidden></span>
+        <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Switch to dark mode" aria-pressed="false"><span aria-hidden="true" id="theme-icon">☾</span><span id="theme-text">Dark mode</span></button>
+        <button id="settings" class="quiet" type="button" hidden>Settings</button>
+        <button id="logout" class="quiet" type="button" hidden>Sign out</button>
+      </div>
     </div>
   </header>
   <p id="account-error" class="notice account-error" role="alert"></p>

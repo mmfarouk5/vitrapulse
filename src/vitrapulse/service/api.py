@@ -70,7 +70,10 @@ CASE = """
 """
 
 DOCTOR_DIRECTORY = """
- SELECT u.id, COALESCE(c.email, 'Doctor ' || u.id::text) AS label
+ SELECT u.id, CASE WHEN u.deleted_at IS NOT NULL THEN 'Deleted doctor'
+                   WHEN u.display_name IS NOT NULL AND c.email IS NOT NULL
+                        THEN u.display_name || ' · ' || c.email
+                   ELSE COALESCE(u.display_name, c.email, 'Doctor ' || u.id::text) END AS label
  FROM app_user u LEFT JOIN account_credentials c ON c.user_id=u.id
  WHERE u.role='doctor'
 """
@@ -130,8 +133,6 @@ def create_app(store=None):
         with store.connect() as db:
             yield db
 
-    app.include_router(account_routes(db_session))
-
     def auth(
         request: Request,
         authorization: str = Header(default=""),
@@ -140,10 +141,15 @@ def create_app(store=None):
         scheme, _, token = authorization.partition(" ")
         if scheme.lower() == "bearer" and token:
             actor = db.execute(
-                "SELECT id,role FROM app_user WHERE token_hash=%s",
+                """SELECT u.id,u.role,u.display_name AS name,c.email FROM app_user u
+                   LEFT JOIN account_credentials c ON c.user_id=u.id
+                   WHERE u.token_hash=%s AND u.deleted_at IS NULL""",
                 (token_digest(token),),
             ).fetchone()
-            if actor:
+            expected_account = request.headers.get("X-VitraPulse-Account")
+            if actor and (
+                expected_account is None or expected_account == str(actor["id"])
+            ):
                 return actor
         if not authorization and (token := request.cookies.get(SESSION_COOKIE)):
             if request.method not in ("GET", "HEAD", "OPTIONS"):
@@ -153,6 +159,8 @@ def create_app(store=None):
                 if expected_account is None or expected_account == str(actor["id"]):
                     return actor
         raise HTTPException(401, "Sign in required")
+
+    app.include_router(account_routes(db_session, auth))
 
     def doctor(actor=Depends(auth)):
         if actor["role"] != "doctor":
@@ -178,12 +186,13 @@ def create_app(store=None):
         if actor["role"] != "patient":
             raise HTTPException(403, "Patient access required")
         assignment = db.execute(
-            "SELECT doctor_id FROM doctor_assignment WHERE patient_id=%s",
+            """SELECT a.doctor_id FROM doctor_assignment a JOIN app_user u ON u.id=a.doctor_id
+               WHERE a.patient_id=%s AND u.deleted_at IS NULL""",
             (actor["id"],),
         ).fetchone()
         return {
             "doctors": db.execute(
-                DOCTOR_DIRECTORY + " ORDER BY label, u.id"
+                DOCTOR_DIRECTORY + " AND u.deleted_at IS NULL ORDER BY label, u.id"
             ).fetchall(),
             "assigned_doctor_id": assignment["doctor_id"] if assignment else None,
         }
@@ -210,7 +219,14 @@ def create_app(store=None):
         if actor["role"] != "patient":
             raise HTTPException(403, "Patient access required")
         if not db.execute(
-            "SELECT id FROM app_user WHERE id=%s AND role='doctor'", (doctor_id,)
+            "SELECT id FROM app_user WHERE id=%s AND deleted_at IS NULL FOR SHARE",
+            (actor["id"],),
+        ).fetchone():
+            raise HTTPException(401, "Sign in required")
+        if not db.execute(
+            """SELECT id FROM app_user WHERE id=%s AND role='doctor'
+               AND deleted_at IS NULL FOR SHARE""",
+            (doctor_id,),
         ).fetchone():
             raise HTTPException(422, "Choose an available doctor")
         if format != "wfdb" or len(files) != 2:

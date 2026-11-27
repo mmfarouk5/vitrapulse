@@ -150,6 +150,68 @@ def test_patient_selects_doctor_for_one_recording(workflow):
     assert c.get(path + "/original", headers=auth(w, "doctor2")).status_code == 200
 
 
+def test_account_deletion_preserves_signed_report_and_removes_doctor_from_directory(
+    workflow,
+):
+    w = workflow
+    client = w["client"]
+    doctor = {**auth(w, "doctor"), "X-VitraPulse-Request": "1"}
+    patient = {**auth(w, "patient"), "X-VitraPulse-Request": "1"}
+    doctor_id = client.get("/api/me", headers=doctor).json()["id"]
+    patient_id = client.get("/api/me", headers=patient).json()["id"]
+    rid = upload(w).json()["id"]
+    path = "/api/recordings/" + rid
+    assert (
+        client.request(
+            "DELETE", "/api/auth/account", headers=doctor, json={}
+        ).status_code
+        == 409
+    )
+    assert client.post(
+        path + "/release",
+        headers=doctor,
+        json={"findings": "Signed fixture", "expected_version": 0},
+    ).is_success
+    assert (
+        client.request(
+            "DELETE", "/api/auth/account", headers=doctor, json={}
+        ).status_code
+        == 204
+    )
+    assert client.get(path, headers=doctor).status_code == 401
+    directory = client.get("/api/doctors", headers=patient).json()
+    assert directory["assigned_doctor_id"] is None
+    assert doctor_id not in [item["id"] for item in directory["doctors"]]
+    assert upload(w, doctor_id=doctor_id).status_code == 422
+    assert (
+        client.get(path + "/report", headers=patient).json()["findings"]
+        == "Signed fixture"
+    )
+    assert (
+        client.get(path, headers=patient).json()["reviewer"]["label"]
+        == "Deleted doctor"
+    )
+    assert (
+        client.request(
+            "DELETE", "/api/auth/account", headers=patient, json={}
+        ).status_code
+        == 204
+    )
+    assert client.get(path, headers=patient).status_code == 401
+    with w["store"].connect() as db:
+        assert (
+            db.execute(
+                "SELECT author,findings FROM signed_report WHERE recording_id=%s",
+                (rid,),
+            ).fetchone()["findings"]
+            == "Signed fixture"
+        )
+        events = db.execute(
+            "SELECT actor_id::text FROM audit_event WHERE action='account_delete'"
+        ).fetchall()
+        assert {event["actor_id"] for event in events} == {doctor_id, patient_id}
+
+
 def test_private_workflow(workflow):
     w = workflow
     c = w["client"]
@@ -182,7 +244,13 @@ def test_private_workflow(workflow):
     assert c.put(
         path + "/draft", json={"findings": "Independent observation"}, headers=d
     ).is_success
-    assert c.get(path, headers=p).json() == {"id": rid, "status": "Waiting for doctor"}
+    detail = c.get(path, headers=p).json()
+    doctor_id = c.get("/api/me", headers=d).json()["id"]
+    assert detail == {
+        "id": rid,
+        "status": "Waiting for doctor",
+        "reviewer": {"id": doctor_id, "label": "Doctor " + doctor_id},
+    }
     assert c.get(path + "/report", headers=p).status_code == 404
     assert c.post(path + "/explanations", json={"target": "MI"}, headers=d).is_success
     payload = {"findings": "Independent observation", "expected_version": 0}

@@ -7,6 +7,7 @@ from threading import BoundedSemaphore
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from psycopg.errors import UniqueViolation
 from pydantic import BaseModel, Field, SecretStr, field_validator
 
 from vitrapulse.service.storage import create_user, token_digest
@@ -47,6 +48,27 @@ class Registration(Login):
     password: SecretStr = Field(min_length=12, max_length=128)
     role: Literal["patient", "doctor"]
     invitation: SecretStr | None = Field(default=None, max_length=128)
+
+
+class AccountConfirmation(BaseModel):
+    password: SecretStr | None = Field(default=None, max_length=128)
+
+
+class ProfileUpdate(AccountConfirmation):
+    name: str = Field(max_length=100)
+    email: str | None = Field(default=None, max_length=320)
+
+    @field_validator("name")
+    @classmethod
+    def clean_name(cls, value):
+        if not value.strip() or not value.strip().isprintable():
+            raise ValueError("Enter a name.")
+        return value.strip()
+
+    @field_validator("email")
+    @classmethod
+    def clean_email(cls, value):
+        return normalize_email(value) if value is not None else None
 
 
 def password_hash(password: str, salt: bytes) -> bytes:
@@ -103,10 +125,10 @@ def browser_request(request: Request):
 
 def session_user(db, token: str):
     return db.execute(
-        """SELECT u.id,u.role,c.email FROM account_session s
+        """SELECT u.id,u.role,u.display_name AS name,c.email FROM account_session s
            JOIN app_user u ON u.id=s.user_id
            JOIN account_credentials c ON c.user_id=u.id
-           WHERE s.token_hash=%s AND s.expires_at>now()""",
+           WHERE s.token_hash=%s AND s.expires_at>now() AND u.deleted_at IS NULL""",
         (token_digest(token),),
     ).fetchone()
 
@@ -158,7 +180,7 @@ def throttle(db, request: Request, action: str, limit: int):
         raise HTTPException(429, "Too many attempts. Try again in a few minutes.")
 
 
-def account_routes(db_session):
+def account_routes(db_session, auth):
     router = APIRouter(prefix="/api/auth", dependencies=[Depends(browser_request)])
 
     @router.post("/register", status_code=201)
@@ -191,7 +213,7 @@ def account_routes(db_session):
                 409, "An account already uses this email. Sign in instead."
             )
         start_session(db, request, response, user_id)
-        return {"id": user_id, "role": form.role, "email": form.email}
+        return {"id": user_id, "role": form.role, "email": form.email, "name": None}
 
     @router.post("/login")
     def login(
@@ -202,20 +224,131 @@ def account_routes(db_session):
     ):
         throttle(db, request, "login", limit=30)
         user = db.execute(
-            """SELECT u.id,u.role,c.password_salt,c.password_hash
+            """SELECT u.id,u.role,u.display_name AS name
                FROM account_credentials c JOIN app_user u ON u.id=c.user_id
-               WHERE c.email=%s FOR SHARE OF c""",
+               WHERE c.email=%s AND u.deleted_at IS NULL FOR SHARE OF u""",
             (form.email,),
         ).fetchone()
-        salt = user["password_salt"] if user else bytes(16)
-        expected = user["password_hash"] if user else bytes(32)
+        credentials = (
+            db.execute(
+                "SELECT password_salt,password_hash FROM account_credentials WHERE user_id=%s AND email=%s",
+                (user["id"], form.email),
+            ).fetchone()
+            if user
+            else None
+        )
+        salt = credentials["password_salt"] if credentials else bytes(16)
+        expected = credentials["password_hash"] if credentials else bytes(32)
         matches = secrets.compare_digest(
             password_hash(form.password.get_secret_value(), salt), expected
         )
-        if not user or not matches:
+        if not credentials or not matches:
             raise HTTPException(401, "Email or password is incorrect.")
         start_session(db, request, response, user["id"])
-        return {"id": user["id"], "role": user["role"], "email": form.email}
+        return {
+            "id": user["id"],
+            "role": user["role"],
+            "email": form.email,
+            "name": user["name"],
+        }
+
+    def confirmed_account(db, actor, form, request):
+        throttle(db, request, "account_settings", limit=30)
+        if not db.execute(
+            "SELECT id FROM app_user WHERE id=%s AND deleted_at IS NULL FOR UPDATE",
+            (actor["id"],),
+        ).fetchone():
+            raise HTTPException(401, "Sign in required")
+        account = db.execute(
+            "SELECT email,password_salt,password_hash FROM account_credentials WHERE user_id=%s",
+            (actor["id"],),
+        ).fetchone() or {"email": None}
+        password = form.password.get_secret_value() if form.password else ""
+        if account["email"] and (
+            not password
+            or not secrets.compare_digest(
+                password_hash(password, account["password_salt"]),
+                account["password_hash"],
+            )
+        ):
+            raise HTTPException(403, "Your current password is incorrect.")
+        return account, password
+
+    @router.patch("/profile")
+    def update_profile(
+        form: ProfileUpdate,
+        request: Request,
+        actor=Depends(auth),
+        db=Depends(db_session, scope="function"),
+    ):
+        account, password = confirmed_account(db, actor, form, request)
+        if account["email"] and not form.email:
+            raise HTTPException(422, "Enter an email address.")
+        try:
+            if account["email"]:
+                if form.email != account["email"]:
+                    db.execute(
+                        "UPDATE account_credentials SET email=%s WHERE user_id=%s",
+                        (form.email, actor["id"]),
+                    )
+            elif form.email:
+                if len(password) < 12:
+                    raise HTTPException(
+                        422, "Use a password with at least 12 characters."
+                    )
+                if not set_credentials(db, actor["id"], form.email, password):
+                    raise HTTPException(409, "An account already uses this email.")
+        except UniqueViolation:
+            raise HTTPException(409, "An account already uses this email.") from None
+        db.execute(
+            "UPDATE app_user SET display_name=%s WHERE id=%s",
+            (form.name, actor["id"]),
+        )
+        db.execute(
+            "INSERT INTO audit_event(actor_id,action) VALUES (%s,'profile_update')",
+            (actor["id"],),
+        )
+        return {
+            "id": actor["id"],
+            "role": actor["role"],
+            "name": form.name,
+            "email": form.email,
+        }
+
+    @router.delete("/account", status_code=204)
+    def delete_account(
+        form: AccountConfirmation,
+        request: Request,
+        actor=Depends(auth),
+        db=Depends(db_session, scope="function"),
+    ):
+        confirmed_account(db, actor, form, request)
+        if (
+            actor["role"] == "doctor"
+            and db.execute(
+                """SELECT 1 FROM recording r LEFT JOIN doctor_assignment a ON a.patient_id=r.patient_id
+               WHERE NOT r.deleted AND COALESCE(r.doctor_id,a.doctor_id)=%s
+               AND NOT EXISTS (SELECT 1 FROM signed_report s WHERE s.recording_id=r.id) LIMIT 1""",
+                (actor["id"],),
+            ).fetchone()
+        ):
+            raise HTTPException(
+                409, "Finish your open ECG reviews before deleting your account."
+            )
+        # Retain the internal clinical reference for immutable reports and audit events.
+        db.execute(
+            "UPDATE app_user SET deleted_at=now(),display_name=NULL,token_hash=NULL WHERE id=%s",
+            (actor["id"],),
+        )
+        db.execute("DELETE FROM account_credentials WHERE user_id=%s", (actor["id"],))
+        db.execute("DELETE FROM account_session WHERE user_id=%s", (actor["id"],))
+        db.execute(
+            "INSERT INTO audit_event(actor_id,action) VALUES (%s,'account_delete')",
+            (actor["id"],),
+        )
+        response = Response(status_code=204)
+        response.delete_cookie(SESSION_COOKIE, path="/api")
+        return response
 
     @router.post("/logout", status_code=204)
     def logout(request: Request, db=Depends(db_session, scope="function")):

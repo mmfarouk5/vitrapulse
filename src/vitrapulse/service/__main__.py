@@ -26,6 +26,8 @@ def main():
     init.add_argument("--fixture-bundle", action="store_true")
     user = sub.add_parser("user")
     user.add_argument("role", choices=("patient", "doctor"))
+    info = sub.add_parser("user-info", help="Read account status for local tooling")
+    info.add_argument("user_id", type=UUID)
     invite = sub.add_parser(
         "invite-doctor", help="Create a doctor registration invitation"
     )
@@ -63,6 +65,16 @@ def main():
         with store.connect() as db:
             uid, token = provision_user(db, args.role)
         print(json.dumps({"id": str(uid), "token": token}))
+    elif args.action == "user-info":
+        with store.connect() as db:
+            account = db.execute(
+                """SELECT u.deleted_at IS NOT NULL AS deleted,c.email FROM app_user u
+                   LEFT JOIN account_credentials c ON c.user_id=u.id WHERE u.id=%s""",
+                (args.user_id,),
+            ).fetchone()
+        if account is None:
+            parser.error("Account ID does not exist")
+        print(json.dumps(account))
     elif args.action in ("invite-doctor", "set-password"):
         try:
             email = normalize_email(args.email)
@@ -86,6 +98,11 @@ def main():
                 parser.error("Use a password with 12 to 128 characters")
             try:
                 with store.connect() as db:
+                    if not db.execute(
+                        "SELECT id FROM app_user WHERE id=%s AND deleted_at IS NULL FOR UPDATE",
+                        (args.user_id,),
+                    ).fetchone():
+                        parser.error("Active account ID required")
                     set_credentials(db, args.user_id, email, password, replace=True)
                     db.execute(
                         "DELETE FROM account_session WHERE user_id=%s", (args.user_id,)
@@ -97,7 +114,13 @@ def main():
     elif args.action == "assign":
         with store.connect() as db:
             if not db.execute(
-                "SELECT 1 FROM app_user WHERE id=%s AND role='doctor'", (args.doctor,)
+                "SELECT 1 FROM app_user WHERE id=%s AND role='patient' AND deleted_at IS NULL FOR SHARE",
+                (args.patient,),
+            ).fetchone():
+                parser.error("Active patient account required")
+            if not db.execute(
+                "SELECT 1 FROM app_user WHERE id=%s AND role='doctor' AND deleted_at IS NULL FOR SHARE",
+                (args.doctor,),
             ).fetchone():
                 parser.error("Doctor account required")
             db.execute(

@@ -64,6 +64,8 @@ export function waveformViewer(container, leads, signal) {
   let attributionMax = 0;
 
   function draw() {
+    const palette = getComputedStyle(document.documentElement);
+    const color = name => palette.getPropertyValue(name).trim();
     const windowSize = Number(span.value);
     pan.max = Math.max(0, duration - windowSize);
     pan.disabled = Number(pan.max) === 0;
@@ -97,9 +99,9 @@ export function waveformViewer(container, leads, signal) {
       }
       const yOf = value => height / 2 - (value * (factor ?? 1) / scale) * height / 4;
       const xOf = index => (index / lead.rate_hz - start) * width / windowSize;
-      ctx.fillStyle = '#fffdf9';
+      ctx.fillStyle = color('--wave-paper');
       ctx.fillRect(0, 0, width, height);
-      ctx.strokeStyle = '#e6ded5';
+      ctx.strokeStyle = color('--wave-grid');
       ctx.lineWidth = 1;
       ctx.beginPath();
       for (let i = 1; i < 5; ++i) {
@@ -125,12 +127,12 @@ export function waveformViewer(container, leads, signal) {
           const weight = columns[x];
           if (!weight) continue;
           ctx.globalAlpha = .65 * Math.abs(weight) / attributionMax;
-          ctx.fillStyle = weight > 0 ? '#d96237' : '#396fce';
+          ctx.fillStyle = color(weight > 0 ? '--wave-positive' : '--wave-negative');
           ctx.fillRect(x, 0, 1, height);
         }
         ctx.globalAlpha = 1;
       }
-      ctx.strokeStyle = '#14574e';
+      ctx.strokeStyle = color('--wave-line');
       ctx.lineWidth = 1.35;
       ctx.beginPath();
       let penDown = false;
@@ -167,6 +169,7 @@ export function waveformViewer(container, leads, signal) {
   pan.oninput = draw;
   const observer = new ResizeObserver(draw);
   observer.observe(container);
+  window.addEventListener('vitrapulse:themechange', draw, {signal});
   signal.addEventListener('abort', () => observer.disconnect(), {once: true});
   draw();
   return setOverlay;

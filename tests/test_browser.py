@@ -77,6 +77,87 @@ def test_email_registration_and_login(live_workflow, browser):
         expect(page.get_by_role("heading", name=heading)).to_be_visible()
 
 
+def test_home_preview_and_theme(live_workflow, browser):
+    page = browser.new_page(
+        viewport={"width": 390, "height": 844}, color_scheme="light"
+    )
+    page.goto(live_workflow["base_url"])
+    preview = page.get_by_role("group", name="Explore the review workflow")
+    preview.get_by_role("button", name="Report", exact=False).click()
+    expect(page.locator(".demo-info")).to_contain_text("Signed report")
+    preview.get_by_role("button", name="Review", exact=False).click()
+    expect(page.locator(".demo-info")).to_contain_text("Doctor review")
+    page.get_by_role("button", name="Pause animation").click()
+    expect(page.locator(".pulse-demo")).to_have_class("pulse-demo paused")
+    page.get_by_role("button", name="Play animation").click()
+    expect(page.locator(".pulse-demo")).to_have_class("pulse-demo")
+    page.locator("#theme-toggle").click()
+    expect(page.locator("html")).to_have_attribute("data-theme", "dark")
+    page.reload()
+    expect(page.locator("html")).to_have_attribute("data-theme", "dark")
+    page.get_by_role("button", name="Create an account").click()
+    expect(page.locator("html")).to_have_attribute("data-theme", "dark")
+    assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
+    page.locator("#theme-toggle").click()
+    expect(page.locator("html")).to_have_attribute("data-theme", "light")
+    page.close()
+
+
+@pytest.mark.parametrize("role", ["patient", "doctor"])
+def test_workspace_settings(live_workflow, browser, role):
+    from vitrapulse.service.accounts import set_credentials
+
+    client = live_workflow["client"]
+    identity = client.get(
+        "/api/me", headers={"Authorization": "Bearer " + live_workflow["tokens"][role]}
+    ).json()["id"]
+    password = "synthetic long passphrase"
+    with live_workflow["store"].connect() as db:
+        set_credentials(db, identity, f"{role}@example.test", password)
+    page = sign_in(browser, live_workflow, role)
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.get_by_role("button", name="Settings", exact=True).click()
+    expect(page.get_by_role("heading", name="Settings", exact=True)).to_be_visible()
+    expect(page.get_by_label("Email address")).to_have_value(f"{role}@example.test")
+    page.get_by_label("Full name").fill("Test User")
+    page.get_by_label("Email address").fill(f"new-{role}@example.test")
+    page.locator("#profile-form").get_by_label("Current password", exact=True).fill(
+        password
+    )
+    page.get_by_role("button", name="Save changes").click()
+    expect(page.get_by_text("Your changes have been saved.")).to_be_visible()
+    expect(page.locator("#account-name")).to_have_text("Test User")
+    page.locator("#theme-toggle").click()
+    expect(page.locator("html")).to_have_attribute("data-theme", "dark")
+    page.reload()
+    expect(page.get_by_label("Full name")).to_have_value("Test User")
+    expect(page.get_by_label("Email address")).to_have_value(f"new-{role}@example.test")
+    expect(page.locator("html")).to_have_attribute("data-theme", "dark")
+    assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
+    page.get_by_role("button", name="Back to workspace").click()
+    expect(
+        page.get_by_role(
+            "heading",
+            name="My recordings" if role == "patient" else "Assigned recordings",
+        )
+    ).to_be_visible()
+    expect(page.locator("html")).to_have_attribute("data-theme", "dark")
+    page.get_by_role("button", name="Settings", exact=True).click()
+    page.get_by_role("button", name="Delete account", exact=True).click()
+    dialog = page.get_by_role("dialog")
+    dialog.get_by_role("button", name="Cancel").click()
+    expect(dialog).not_to_be_visible()
+    page.get_by_role("button", name="Delete account", exact=True).click()
+    dialog.get_by_label("Current password").fill(password)
+    dialog.get_by_role("button", name="Confirm deletion").click()
+    expect(page.get_by_text("Your account has been deleted.")).to_be_visible()
+    expect(page.locator("#settings")).not_to_be_visible()
+    expect(page.locator("html")).to_have_attribute("data-theme", "dark")
+    page.reload()
+    expect(page.get_by_role("heading", name="Sign in", exact=True)).to_be_visible()
+    page.close()
+
+
 def select_assigned_doctor(page: Page) -> None:
     reviewer = page.get_by_label("Reviewing doctor", exact=True)
     expect(reviewer).to_be_enabled()
@@ -240,6 +321,15 @@ def test_browser_release_with_original_and_explanation(live_workflow, browser):
     originals = doctor.locator("canvas").evaluate_all(
         "(canvases) => canvases.map(c => c.toDataURL())"
     )
+    doctor.locator("#theme-toggle").click()
+    expect(doctor.locator("html")).to_have_attribute("data-theme", "dark")
+    assert originals != doctor.locator("canvas").evaluate_all(
+        "(canvases) => canvases.map(c => c.toDataURL())"
+    )
+    doctor.locator("#theme-toggle").click()
+    assert originals == doctor.locator("canvas").evaluate_all(
+        "(canvases) => canvases.map(c => c.toDataURL())"
+    )
     doctor.get_by_role("button", name="Explain MI", exact=True).click()
     expect(doctor.get_by_text("MI attribution", exact=False)).to_be_visible(
         timeout=30000
@@ -254,6 +344,11 @@ def test_browser_release_with_original_and_explanation(live_workflow, browser):
     )
 
     doctor.get_by_label("Findings", exact=True).fill("Private fixture draft")
+    doctor.get_by_role("button", name="Settings", exact=True).click()
+    doctor.get_by_role("button", name="Stay", exact=True).click()
+    expect(doctor.get_by_label("Findings", exact=True)).to_have_value(
+        "Private fixture draft"
+    )
     doctor.get_by_role("button", name="Sign out").click()
     doctor.get_by_role("button", name="Stay", exact=True).click()
     expect(doctor.get_by_label("Findings", exact=True)).to_have_value(

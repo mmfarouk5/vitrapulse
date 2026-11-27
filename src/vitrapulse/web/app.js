@@ -1,6 +1,12 @@
+import './theme.js';
+import {homePreview} from './home.js';
+import {renderSettings} from './settings.js';
+
 const workspace = document.querySelector('#workspace');
 const roleLabel = document.querySelector('#role');
 const logout = document.querySelector('#logout');
+const settings = document.querySelector('#settings');
+const accountName = document.querySelector('#account-name');
 const accountError = document.querySelector('#account-error');
 const tokenKey = 'vitrapulse.session';
 let controller;
@@ -16,6 +22,10 @@ function clearSession() {
   roleLabel.textContent = '';
   roleLabel.hidden = true;
   logout.hidden = true;
+  settings.hidden = true;
+  settings.removeAttribute('aria-current');
+  accountName.textContent = '';
+  accountName.hidden = true;
   accountError.textContent = '';
 }
 
@@ -36,7 +46,8 @@ async function request(path, options = {}) {
   const response = await fetch('/api' + path, {cache: 'no-store', ...options, headers});
   if (!response.ok) {
     const accountRequest = path.startsWith('/auth/');
-    if (response.status === 401 && !accountRequest && user && !options.signal?.aborted && token === sessionStorage.getItem(tokenKey)) {
+    const requiresSession = !accountRequest || path === '/auth/profile' || path === '/auth/account';
+    if (response.status === 401 && requiresSession && user && !options.signal?.aborted && token === sessionStorage.getItem(tokenKey)) {
       clearSession();
       login('Your session has ended. Sign in again.');
     }
@@ -56,16 +67,14 @@ async function request(path, options = {}) {
   return response.status === 204 ? null : response.json();
 }
 
-function login(message = '', registering = false, email = '') {
+function login(message = '', registering = false, email = '', success = false) {
   const signal = nextView();
   workspace.className = 'auth-workspace';
   const title = registering ? 'Create an account' : 'Sign in';
   document.title = title + ' · VitraPulse';
   workspace.innerHTML = `
     <div class="auth-layout">
-      <div class="auth-art">
-        <p>From ECG upload<br>to signed report.</p>
-      </div>
+      <div class="auth-art"></div>
       <section class="login" aria-labelledby="auth-title">
         <h1 id="auth-title">${title}</h1>
         <p class="muted auth-intro">${registering ? 'Choose the workspace you need.' : 'Open your patient or doctor workspace.'}</p>
@@ -91,7 +100,7 @@ function login(message = '', registering = false, email = '') {
             <p id="invitation-hint" class="field-hint">Use the code issued for your email address.</p>
           </div>` : ''}
           <button class="primary auth-submit" type="submit">${registering ? 'Create account' : 'Sign in'}</button>
-          <p id="auth-message" class="notice" role="alert"></p>
+          <p id="auth-message" class="${success ? 'success' : 'notice'}" role="${success ? 'status' : 'alert'}"></p>
         </form>
         <p class="auth-switch">${registering ? 'Already have an account?' : 'New to VitraPulse?'} <button id="switch-mode" class="text-button" type="button">${registering ? 'Sign in' : 'Create an account'}</button></p>
         ${registering ? '' : `
@@ -106,10 +115,11 @@ function login(message = '', registering = false, email = '') {
           </details>`}
       </section>
     </div>`;
+  homePreview(workspace.querySelector('.auth-art'), signal);
   const form = workspace.querySelector('#email-form');
   const address = form.elements.email;
   address.value = email;
-  const feedback = form.querySelector('[role=alert]');
+  const feedback = form.querySelector('#auth-message');
   feedback.textContent = message;
   const switchMode = workspace.querySelector('#switch-mode');
   let submitting = false;
@@ -150,6 +160,8 @@ function login(message = '', registering = false, email = '') {
     const fields = Object.fromEntries(new FormData(form));
     setSubmitting(true, button);
     feedback.textContent = '';
+    feedback.className = 'notice';
+    feedback.setAttribute('role', 'alert');
     try {
       const account = await request(registering ? '/auth/register' : '/auth/login', {
         method: 'POST', headers: {'Content-Type': 'application/json'},
@@ -188,18 +200,21 @@ function login(message = '', registering = false, email = '') {
   };
 }
 
-async function navigate(id, intent) {
+async function navigate(id, intent, view) {
   if (mayLeave && !await mayLeave()) return;
   const url = new URL(location.href);
   if (id) url.searchParams.set('recording', id);
   else url.searchParams.delete('recording');
+  if (view === 'settings') url.searchParams.set('view', 'settings');
+  else url.searchParams.delete('view');
   if (url.href !== location.href) history.pushState({index: ++historyIndex}, '', url);
   return showWorkspace(intent);
 }
 
 async function showWorkspace(intent) {
   const signal = nextView();
-  const id = new URL(location.href).searchParams.get('recording');
+  const params = new URL(location.href).searchParams;
+  const id = params.get('recording');
   const doctor = user.role === 'doctor';
   if (!doctor && user.role !== 'patient') {
     clearSession();
@@ -208,9 +223,29 @@ async function showWorkspace(intent) {
   }
   roleLabel.textContent = doctor ? 'Doctor workspace' : 'Patient workspace';
   roleLabel.hidden = false;
+  settings.hidden = false;
+  showAccountName();
+  const inSettings = params.get('view') === 'settings';
+  if (inSettings) settings.setAttribute('aria-current', 'page');
+  else settings.removeAttribute('aria-current');
   workspace.className = doctor ? 'doctor-workspace' : 'patient-workspace';
   logout.hidden = false;
   document.title = roleLabel.textContent + ' · VitraPulse';
+  if (inSettings) {
+    workspace.className = 'settings-workspace';
+    document.title = 'Settings · VitraPulse';
+    renderSettings({root: workspace, user, signal, navigate,
+      api: (path, options = {}) => request(path, {...options, signal}),
+      setLeaveGuard: guard => { mayLeave = guard; },
+      onUpdate: updated => { user = {...user, ...updated}; showAccountName(); },
+      onDelete: () => {
+        clearSession();
+        history.replaceState({index: historyIndex}, '', '/');
+        login('Your account has been deleted.', false, '', true);
+      },
+    });
+    return;
+  }
   try {
     const module = doctor ? await import('./doctor.js') : await import('./patient.js');
     if (signal.aborted) return;
@@ -228,6 +263,16 @@ async function showWorkspace(intent) {
     }
   }
 }
+
+function showAccountName() {
+  accountName.textContent = user.name || '';
+  accountName.hidden = !user.name;
+  accountName.title = user.name || '';
+}
+
+settings.onclick = () => {
+  if (settings.getAttribute('aria-current') !== 'page') navigate(undefined, undefined, 'settings');
+};
 
 logout.onclick = async () => {
   if (mayLeave && !await mayLeave()) return;
