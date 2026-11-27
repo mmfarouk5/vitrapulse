@@ -2,12 +2,6 @@
 
 These instructions apply to the whole repository. VitraPulse helps a doctor review a 12-lead ECG. The doctor reads the original waveform and decides what to include in the signed report.
 
-## Work on the assigned task
-
-- Read the task in `vitrapulse-coding-tasks.md`. Check its dependencies and acceptance criteria against the code. Use `vitrapulse-system-plan.md` for design decisions and `ptbxl-eda.ipynb` for the data checks.
-- Keep each pull request focused on the assigned task. Reuse existing code, paths and commands when they meet its criteria. T01 sets up the package and code checks. T05 is the first data milestone.
-- Use small synthetic ECGs and test weights while building the app. T08 prepares a private Kaggle job and tests it locally. Submit the first full training job through the Kaggle CLI at T18, after the T17 end-to-end test passes. Keep submission out of CI.
-
 ## Python and local checks
 
 Use `uv` to manage the installable `src/vitrapulse/` package. Commit dependency changes in `pyproject.toml` and `uv.lock` together. Keep notebooks for exploratory data analysis (EDA). Put signal preparation, label mapping, training and inference in the package so the CLI, Kaggle job and API worker can share them.
