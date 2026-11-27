@@ -51,6 +51,12 @@ Write versioned outputs under `data/processed/`. At T05, account for all 21,799 
 - Report macro AUROC, macro average precision and per-target metrics with support. State which metrics are undefined. Select thresholds on validation data. Freeze the model, preprocessing and thresholds before the held-out test. Resample patients when computing confidence intervals.
 - Save weights, label order, preprocessing version and settings, thresholds, dataset version and code revision together. Test that reloading the bundle reproduces scores for a fixed input.
 
+## Experiment tracking
+
+- Use MLflow to track training and evaluation runs locally and on Kaggle. Manage MLflow through `uv`. Read the tracking URI and experiment name from configuration. Support a local tracking store for development, fixture tests and Kaggle jobs without a remote tracking server.
+- Log training parameters, dataset and preprocessing versions, the split policy, random seed, code revision and aggregate metrics. Log the model bundle, frozen thresholds and aggregate evaluation report as artifacts when produced. Link held-out evaluation to the frozen training run.
+- Include the MLflow run ID in structured training and evaluation logs. Keep patient identifiers, raw waveforms, individual predictions, clinical notes and credentials out of MLflow parameters, tags, metrics and artifacts.
+
 ## Uploads, access and reports
 
 - Start with paired WFDB files (`.hea` and `.dat`). CSV and DICOM waveform readers must produce the same lead order, timing and units. Enable a device profile for patients only after testing a de-identified export from that device.
@@ -63,5 +69,3 @@ Write versioned outputs under `data/processed/`. At T05, account for all 21,799 
 Write JSON logs to standard output with `timestamp` (UTC), `level`, `logger`, `message` and `correlation_id`. Carry the request ID from upload to worker, and attach a run ID to training events. On Kaggle, also save `train.jsonl`. Log counts, reason codes, metrics and elapsed time. Keep patient details, waveform values, scores for individual patients, clinical notes and credentials out of application logs. Store clinical access and report-release events in the audit store.
 
 In the pull request, include the task ID, a short summary, its acceptance checklist, and the commands and results. Distinguish fixture checks from checks run on the full release. Name any check that still needs data, a device export or clinical review. Use scoped Conventional Commits, for example `chore(tooling): set up uv and code checks` or `feat(labels): map PTB-XL diagnostic statements`.
-
-[System plan](https://chatgpt.com/library?file_id=libfile_87d1fe4f8cc4819193c82abb17b145b0&account_id=personal) · [Coding tasks](https://chatgpt.com/library?file_id=libfile_deb57c3da2a08191b44802ae7f0a1748&account_id=personal) · [EDA notebook](https://chatgpt.com/library?file_id=libfile_ff84ff94b6a481919b7c13bc48d18f9d&account_id=personal)
