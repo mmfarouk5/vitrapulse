@@ -16,7 +16,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 STATE = ROOT / "artifacts/local/launcher"
-BUNDLE = ROOT / "models/t18-baseline/bundle.pt"
+DEFAULT_BUNDLE = ROOT / "models/bundle.pt"
 COMPOSE = ["docker", "compose", "-p", "vitrapulse-local-demo"]
 WITH_ENV = ["sh", "-ec", '. ./scripts/local-env.sh; exec "$@"', "local-demo"]
 PYTHON = str(ROOT / ".venv/bin/python")
@@ -29,7 +29,7 @@ def local_environment(password: Path) -> dict[str, str]:
         "VP_LOCAL_PASSWORD": password.read_text(),
         "VP_POSTGRES_PORT": "0",
         "VP_OBJECT_PORT": "0",
-        "VP_BUNDLE": str(BUNDLE),
+        "VP_BUNDLE": os.environ.get("VP_BUNDLE") or str(DEFAULT_BUNDLE),
     }
 
 
@@ -108,8 +108,6 @@ def account(role):
 
 def launch():
     os.chdir(ROOT)
-    if not BUNDLE.is_file():
-        sys.exit(f"Missing tracked model bundle: {BUNDLE}")
     os.umask(0o077)
     STATE.mkdir(parents=True, exist_ok=True)
     with ExitStack() as stack:
@@ -142,7 +140,10 @@ def launch():
                 [*SERVICE, "assign", patient["id"], doctor["id"]], check=True
             )
 
-        worker = subprocess.Popen([*SERVICE, "worker"])
+        bundle = Path(env["VP_BUNDLE"])
+        scoring_paused = env.get("VP_SCORING_PAUSED") == "1" or not bundle.is_file()
+        worker_options = ["--paused"] if scoring_paused else []
+        worker = subprocess.Popen([*SERVICE, "worker", *worker_options])
         stack.callback(stop, worker)
         api = subprocess.Popen(
             [
@@ -159,8 +160,9 @@ def launch():
             pass_fds=(listener.fileno(),),
         )
         stack.callback(stop, api)
+        scoring_status = "Scoring paused" if scoring_paused else f"Model: {bundle}"
         print(
-            f"Open http://127.0.0.1:{port} in two browser sessions. Model: {BUNDLE.parent.name}",
+            f"Open http://127.0.0.1:{port} in two browser sessions. {scoring_status}.",
             flush=True,
         )
         if sys.stdout.isatty():
