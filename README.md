@@ -16,8 +16,7 @@ uv run pre-commit run --all-files
 ```
 
 The Git hook applies Ruff lint fixes and then formats staged Python files and
-notebooks. Review and stage any edits before committing. CI runs the same
-locked sync, tests and all-files hook check using a synthetic logging fixture.
+notebooks. Review and stage any edits before committing.
 
 ## Application logging
 

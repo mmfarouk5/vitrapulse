@@ -15,7 +15,7 @@ uv run pytest
 uv run pre-commit run --all-files
 ```
 
-Keep `.pre-commit-config.yaml` at the repository root. Run Ruff lint fixes before Ruff formatting on Python files and notebooks. Review any edits made by the hooks. CI must run with fixtures, without Kaggle credentials or the full dataset.
+Keep `.pre-commit-config.yaml` at the repository root. Run Ruff lint fixes before Ruff formatting on Python files and notebooks. Review any edits made by the hooks.
 
 ## Data and labels
 
