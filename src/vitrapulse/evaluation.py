@@ -361,7 +361,7 @@ def main():
     test.add_argument("--bundle", type=Path, required=True)
     test.add_argument("--output", type=Path, required=True)
     test.add_argument("--bootstrap", type=int, default=1000)
-    test.add_argument("--seed", type=int, default=17)
+    test.add_argument("--seed", type=int, default=42)
     for command in (val, test):
         command.add_argument("--config", type=Path, help="TOML tracking settings")
         add_options(command, TRACKING_OPTIONS)
