@@ -196,8 +196,8 @@ def test_private_kaggle_fixture_runs_the_shipped_script(tmp_path):
         env=env,
         check=True,
     )
-    tracking = tmp_path / "output-tracking"
-    assert {path.name for path in output.iterdir()} == {"bundle.pt"}
+    tracking = output / "tracking"
+    assert {path.name for path in output.iterdir()} == {"bundle.pt", "tracking"}
     events = [
         json.loads(s) for s in (tracking / "train.jsonl").read_text().splitlines()
     ]
@@ -222,6 +222,7 @@ def test_private_kaggle_fixture_runs_the_shipped_script(tmp_path):
             client.download_artifacts(frozen["validation_run_id"], "validation.json")
         ).read_text()
     )
+    assert json.loads((tracking / "validation.json").read_text()) == report
     assert (
         report["split"] == "validation" and frozen["thresholds"] == report["thresholds"]
     )

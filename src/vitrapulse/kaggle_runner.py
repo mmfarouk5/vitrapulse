@@ -86,6 +86,8 @@ def commands(raw, processed, output, *, fixture, revision, epochs=None, config=N
             str(processed),
             "--output",
             str(output),
+            "--tracking-directory",
+            str(output / "tracking"),
             "--device",
             "cpu" if fixture else "cuda",
             "--code-revision",
@@ -97,8 +99,6 @@ def commands(raw, processed, output, *, fixture, revision, epochs=None, config=N
 
 
 def main():
-    from vitrapulse.tracking import training_tracking_directory
-
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--fixture", action="store_true")
     parser.add_argument("--output", type=Path, default=Path("/kaggle/working"))
@@ -113,7 +113,7 @@ def main():
         parser.error("Choose positive epochs and only one data source")
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=True)
-    tracking_directory = training_tracking_directory(output)
+    tracking_directory = output / "tracking"
     tracking_directory.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory() as workspace:
         work = Path(workspace)

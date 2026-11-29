@@ -1,6 +1,7 @@
 """Train and export the ECG model with the lowest validation loss."""
 
 import argparse
+import json
 import math
 import subprocess
 from pathlib import Path
@@ -73,6 +74,7 @@ def train(
     tracking_uri: str | None = None,
     experiment_name: str | None = None,
     run_name: str | None = None,
+    tracking_directory: Path | None = None,
 ) -> Path:
     if (
         epochs < 1
@@ -103,7 +105,7 @@ def train(
     optimizer = torch.optim.AdamW(
         model.parameters(), lr=learning_rate, weight_decay=weight_decay
     )
-    tracking_directory = training_tracking_directory(output)
+    tracking_output = tracking_directory or training_tracking_directory(output)
     settings = {
         "architecture": model.architecture,
         "model_config": model.model_config,
@@ -121,7 +123,7 @@ def train(
         "selection_metric": "validation_bce",
     }
     with tracked_run(
-        tracking_directory,
+        tracking_output,
         "training",
         tracking_uri=tracking_uri,
         experiment_name=experiment_name,
@@ -191,15 +193,20 @@ def train(
         log_metrics(client, run_id, selection)
         logger.info("Selected epoch %d validation_bce=%.7f", best_epoch, best_loss)
     model.cpu().load_state_dict(best_weights)
-    validate_model(
+    report = validate_model(
         model,
         validation,
         settings,
         output,
-        tracking_directory=tracking_directory,
+        tracking_directory=tracking_output,
         tracking_uri=tracking_uri,
         experiment_name=experiment_name,
     )
+    if tracking_directory is not None:
+        tracking_output.mkdir(parents=True, exist_ok=True)
+        (tracking_output / "validation.json").write_text(
+            json.dumps(report, indent=2, allow_nan=False) + "\n"
+        )
     return output / "bundle.pt"
 
 
@@ -208,6 +215,7 @@ def main():
     parser.add_argument("--config", type=Path, help="TOML experiment settings")
     parser.add_argument("--dataset", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--tracking-directory", type=Path)
     add_options(parser, TRAINING_OPTIONS | TRACKING_OPTIONS)
     parser.add_argument("--code-revision")
     args = parser.parse_args()
@@ -225,6 +233,7 @@ def main():
             architecture=config.architecture,
             model_config=config.model,
             code_revision=revision,
+            tracking_directory=args.tracking_directory,
             **with_overrides(config.training, args, TRAINING_OPTIONS),
             **with_overrides(config.tracking, args, TRACKING_OPTIONS),
         )
