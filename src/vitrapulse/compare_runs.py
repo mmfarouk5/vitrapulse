@@ -1,4 +1,4 @@
-"""Compare the T19 two-epoch experiment with the one-epoch baseline on validation."""
+"""Compare the two-epoch experiment with the one-epoch baseline on validation."""
 
 import argparse
 import json

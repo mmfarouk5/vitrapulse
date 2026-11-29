@@ -37,7 +37,7 @@ from vitrapulse.waveforms import prepare_ptbxl_record
 
 PREPROCESSING_VERSION = "v1"
 DEFAULT_OUTPUT = (
-    Path("data/processed") / f"ptbxl-{RELEASE}" / f"t05-100hz-{PREPROCESSING_VERSION}"
+    Path("data/processed") / f"ptbxl-{RELEASE}" / f"100hz-{PREPROCESSING_VERSION}"
 )
 EXPECTED_LABEL_ELIGIBLE = {"train": 17073, "validation": 2145, "test": 2157}
 SIGNALS = "signals.f32"
@@ -191,7 +191,9 @@ def build_dataset(
     start = monotonic()
     metadata = read_metadata(root)
     if verify_release and metadata.csv_sha256[STATEMENTS] != DICTIONARY_SHA256:
-        raise ValueError("PTB-XL 1.0.3 statement dictionary differs from the T03 audit")
+        raise ValueError(
+            "PTB-XL 1.0.3 statement dictionary differs from the audited dictionary"
+        )
     destination.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(
         prefix=f".{destination.name}.incomplete-", dir=destination.parent

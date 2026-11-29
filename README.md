@@ -59,7 +59,7 @@ record keeps the original SCP annotations and both relative WFDB paths.
 The reader checks that each path identifies the row’s ECG at the specified
 rate. Only the two CSVs are needed for this check.
 
-## Build and audit the diagnostic labels (T03)
+## Build and audit the diagnostic labels
 
 Run the version 1 mapper on the same two release tables.
 
@@ -69,7 +69,7 @@ uv run python -m vitrapulse.label_audit --dataset-root data/raw
 
 The command checks the full-release counts and dictionary SHA-256, prints an
 aggregate JSON report, and writes one row per ECG to
-`data/processed/ptbxl-1.0.3/t03-labels-v1.jsonl`. Use `--audit-index PATH`
+`data/processed/ptbxl-1.0.3/labels-v1.jsonl`. Use `--audit-index PATH`
 to choose the output file. Unknown codes, dictionary changes or count
 mismatches require review and return a nonzero exit status. A failed audit
 preserves the last successful index.
@@ -88,7 +88,7 @@ For package callers, build the code lookup once with
 `vitrapulse.labels.statement_targets(metadata.statements)`, then pass it and
 each record's annotations to `map_labels(record.scp_codes, targets)`.
 
-## Prepare a 100 Hz WFDB recording (T04)
+## Prepare a 100 Hz WFDB recording
 
 ```python
 from pathlib import Path
@@ -128,7 +128,7 @@ uv run pytest -q tests/test_signals.py
 VITRAPULSE_PTBXL_ROOT=data/raw uv run pytest -q -s tests/test_waveform_release.py
 ```
 
-## Build the 100 Hz preprocessing index (T05)
+## Build the 100 Hz preprocessing index
 
 Use the directory containing both PTB-XL 1.0.3 CSVs and `records100/`.
 
@@ -136,10 +136,10 @@ Use the directory containing both PTB-XL 1.0.3 CSVs and `records100/`.
 uv run python -m vitrapulse.preprocess --dataset-root data/raw
 ```
 
-The command applies the T03 label policy and T04 signal preparation to every
+The command applies the diagnostic label policy and shared signal preparation to every
 ECG. It checks the statement dictionary and compares the original and
 label-eligible split counts with the EDA totals before publishing under
-`data/processed/ptbxl-1.0.3/t05-100hz-v1/`. Use `--output-dir` to choose
+`data/processed/ptbxl-1.0.3/100hz-v1/`. Use `--output-dir` to choose
 another destination.
 
 | File | Contents |
@@ -175,7 +175,7 @@ Run the six-ECG synthetic fixture and interruption checks with
 `uv run pytest -q tests/test_preprocess.py`. The fixture exercises the same
 command with `--fixture --output-dir PATH` and only generates 100 Hz WFDB pairs.
 
-## Run the review workflow (T06–T17)
+## Run the review workflow
 
 With Docker running and uv installed, start the interactive demo from the repository root:
 

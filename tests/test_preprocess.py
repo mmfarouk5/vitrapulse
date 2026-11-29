@@ -24,7 +24,7 @@ def synthetic_counts(ecg_id: int) -> np.ndarray:
 @pytest.fixture
 def release(tmp_path: Path) -> Path:
     root = tmp_path / "raw"
-    shutil.copytree(Path(__file__).parent / "fixtures" / "t05", root)
+    shutil.copytree(Path(__file__).parent / "fixtures" / "preprocess", root)
     directory = root / "records100" / "00000"
     directory.mkdir(parents=True)
     for ecg_id in (1, 2, 4, 5, 6):

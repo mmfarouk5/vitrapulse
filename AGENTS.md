@@ -6,7 +6,7 @@ These instructions apply to the whole repository. VitraPulse helps a doctor revi
 
 Use `uv` to manage the installable `src/vitrapulse/` package. Commit dependency changes in `pyproject.toml` and `uv.lock` together. Keep notebooks for exploratory data analysis (EDA). Put signal preparation, label mapping, training and inference in the package so the CLI, Kaggle job and API worker can share them.
 
-After T01, use these commands from the repository root.
+Use these commands from the repository root.
 
 ```bash
 uv sync --locked
@@ -36,7 +36,7 @@ Keep `.pre-commit-config.yaml` at the repository root. Run Ruff lint fixes befor
 
 For each target, positive likelihood from any supporting code makes the target positive. If its only evidence has likelihood zero, mask that target out of loss and metrics. If a record has no mapped diagnosis or only unknown likelihoods, mask all seven targets and keep the record in the audit index. On other records, an unlisted target counts as zero for the annotation task. Keep source codes and likelihoods. Preserve and flag overlaps between `NORM` and other targets.
 
-Write versioned outputs under `data/processed/`. At T05, account for all 21,799 ECGs. Before waveform exclusions, the label policy gives 17,073 training, 2,145 validation and 2,157 test records. Report signal failures separately.
+Write versioned outputs under `data/processed/`. For PTB-XL 1.0.3, account for all 21,799 ECGs. Before waveform exclusions, the label policy gives 17,073 training, 2,145 validation and 2,157 test records. Report signal failures separately.
 
 ## Model and evaluation
 

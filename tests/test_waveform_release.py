@@ -1,4 +1,4 @@
-"""Optional acceptance check for T04 on all native PTB-XL 1.0.3 pairs."""
+"""Optional signal preparation check on all native PTB-XL 1.0.3 pairs."""
 
 import os
 from collections import Counter

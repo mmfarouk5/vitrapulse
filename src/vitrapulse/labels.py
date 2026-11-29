@@ -46,7 +46,7 @@ def statement_targets(statements: dict[str, dict[str, str]]) -> dict[str, str | 
 
 
 def map_labels(scp_codes: str, targets: dict[str, str | None]) -> ECGLabels:
-    """Map one T02 record's SCP annotations into binary vectors in LABEL_ORDER."""
+    """Map one ECG record's SCP annotations into binary vectors in LABEL_ORDER."""
     try:
         source = ast.literal_eval(scp_codes)
     except (ValueError, SyntaxError) as error:

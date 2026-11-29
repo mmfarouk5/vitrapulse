@@ -1,4 +1,4 @@
-"""Train the baseline on the T05 training split and save a validation checkpoint."""
+"""Train the baseline on the prepared training split and save a validation checkpoint."""
 
 import argparse
 import json

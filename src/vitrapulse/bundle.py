@@ -74,4 +74,4 @@ def fixture_bundle(path: Path) -> Path:
         torch.manual_seed(17)
         model = BaselineCNN()
         model.head.bias.copy_(torch.tensor([2.0, 1.8, -2.0, -2.0, -2.0, -2.0, -2.0]))
-    return save_bundle(path, model, metadata([0.5] * 7, "synthetic-t17", "fixture-v1"))
+    return save_bundle(path, model, metadata([0.5] * 7, "synthetic", "fixture-v1"))

@@ -1,4 +1,4 @@
-"""Audit the T03 label policy against the PTB-XL 1.0.3 release tables."""
+"""Audit the diagnostic label policy against the PTB-XL 1.0.3 release tables."""
 
 import argparse
 import csv
@@ -30,7 +30,7 @@ EXPECTED_LISTED = {
     "HYP": 2649,
 }
 DEFAULT_INDEX = (
-    Path("data/processed") / f"ptbxl-{RELEASE}" / f"t03-labels-{MAPPING_VERSION}.jsonl"
+    Path("data/processed") / f"ptbxl-{RELEASE}" / f"labels-{MAPPING_VERSION}.jsonl"
 )
 
 

@@ -1,4 +1,4 @@
-"""100 Hz CNN baseline and access to supervised T05 waveform rows."""
+"""100 Hz CNN baseline and access to supervised waveform rows."""
 
 import json
 from pathlib import Path
@@ -45,7 +45,7 @@ class BaselineCNN(nn.Module):
 
 
 class ECGDataset(Dataset):
-    """Memory-map T05's matrix. Index positions and patient IDs stay aligned."""
+    """Memory-map the prepared waveform matrix. Index positions and patient IDs stay aligned."""
 
     def __init__(self, directory: Path, split: str):
         if split not in {"train", "validation", "test"}:
@@ -64,7 +64,7 @@ class ECGDataset(Dataset):
             or info["rate_hz"] != 100
             or info["path"] != SIGNALS
         ):
-            raise ValueError("Incompatible T05 signal settings, version or label order")
+            raise ValueError("Incompatible signal settings, version or label order")
         with (directory / INDEX).open() as stream:
             self.rows = [
                 row
