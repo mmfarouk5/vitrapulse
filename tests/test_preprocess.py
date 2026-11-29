@@ -14,7 +14,7 @@ from vitrapulse.signals import LEAD_ORDER
 
 def synthetic_counts(ecg_id: int) -> np.ndarray:
     counts = np.arange(12000).reshape(1000, 12) % 151 + ecg_id
-    if ecg_id == 1:
+    if ecg_id == 5:
         counts[10:15, 1] = 1000
     if ecg_id == 4:
         counts[:, 0] = 0
@@ -27,7 +27,7 @@ def release(tmp_path: Path) -> Path:
     shutil.copytree(Path(__file__).parent / "fixtures" / "preprocess", root)
     directory = root / "records100" / "00000"
     directory.mkdir(parents=True)
-    for ecg_id in (1, 2, 4, 5, 6):
+    for ecg_id in (4, 5, 6):
         wfdb.wrsamp(
             f"{ecg_id:05d}_lr",
             fs=100,
@@ -78,16 +78,19 @@ def test_fixture_command_and_repeatability(release: Path, tmp_path: Path) -> Non
     assert manifest["label_exclusions"] == {
         "no_mapped_diagnosis": 1,
         "only_unknown_likelihood": 1,
+        "partially_masked_labels": 1,
     }
     assert manifest["waveform_flags"] == {
         "possible_clipping": 1,
         "constant_lead": 1,
-        "missing_wfdb_pair": 1,
         "invalid_wfdb_record": 1,
     }
+    assert manifest["source_by_split"] == dict.fromkeys(
+        ("train", "validation", "test"), 2
+    )
     for split, expected in {
-        "train": (2, 1, 2, 1, 0, 0),
-        "validation": (2, 1, 0, 0, 1, 1),
+        "train": (0, 0, 0, 0, 0, 0),
+        "validation": (1, 1, 0, 0, 1, 0),
         "test": (2, 2, 1, 1, 0, 1),
     }.items():
         assert manifest["by_split"][split] == dict(
@@ -106,44 +109,30 @@ def test_fixture_command_and_repeatability(release: Path, tmp_path: Path) -> Non
         )
 
     rows = [json.loads(line) for line in files["index.jsonl"].splitlines()]
-    assert [row["ecg_id"] for row in rows] == list(range(1, 7))
-    assert [row["signal_row"] for row in rows] == [0, 1, None, None, 2, None]
-    assert [row["supervised_eligible"] for row in rows] == [
-        True,
-        False,
-        False,
-        False,
-        True,
-        False,
-    ]
+    assert [row["ecg_id"] for row in rows] == [4, 5, 6]
+    assert [row["signal_row"] for row in rows] == [None, 0, None]
+    assert [row["supervised_eligible"] for row in rows] == [False, True, False]
     assert [row["waveform_decision"] for row in rows] == [
-        "score",
-        "score",
-        "unreadable",
         "manual_review",
         "score",
         "unreadable",
     ]
-    first_row = rows[0]
-    assert (first_row["patient_id"], first_row["strat_fold"], first_row["split"]) == (
+    assert all(row["mask"] == [1] * 7 for row in rows)
+    assert (rows[1]["patient_id"], rows[1]["strat_fold"], rows[1]["split"]) == (
+        50,
         10,
-        1,
-        "train",
+        "test",
     )
-    assert first_row["filename_lr"] == "records100/00000/00001_lr"
-    assert first_row["source_codes"] == {"NORM": 100, "MI": 0}
-    assert first_row["norm_overlap"]
-    assert first_row["labels"] == [1, 0, 0, 0, 0, 0, 0]
-    assert first_row["mask"] == [1, 0, 1, 1, 1, 1, 1]
-    assert rows[1]["mask"] == rows[2]["mask"] == [0] * 7
-    assert rows[3]["quality_flags"] == [
+    assert rows[1]["source_codes"] == {"MI": 80}
+    assert rows[1]["labels"] == [0, 1, 0, 0, 0, 0, 0]
+    assert rows[0]["quality_flags"] == [
         {"reason": "constant_lead", "leads": ["I"], "blocks_scoring": True}
     ]
-    assert first_row["quality_flags"] == [
+    assert rows[1]["quality_flags"] == [
         {"reason": "possible_clipping", "leads": ["II"], "blocks_scoring": False}
     ]
     info = manifest["signals"]
-    assert info["shape"] == [3, 12, 1000] and info["lead_order"] == list(LEAD_ORDER)
+    assert info["shape"] == [1, 12, 1000] and info["lead_order"] == list(LEAD_ORDER)
     signals = np.fromfile(output / info["path"], dtype=info["dtype"]).reshape(
         info["shape"]
     )
@@ -168,7 +157,7 @@ def test_interrupt_leaves_only_complete_builds(
     prepare = preprocess.prepare_ptbxl_record
 
     def interrupted(root, record):
-        if record.ecg_id == 2:
+        if record.ecg_id == 5:
             raise KeyboardInterrupt
         return prepare(root, record)
 

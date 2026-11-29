@@ -241,7 +241,7 @@ def validate_model(
     """Fit thresholds for a trained model and export its frozen bundle."""
     selection = {
         key: config[key]
-        for key in ("selection_metric", "best_epoch", "best_validation_masked_bce")
+        for key in ("selection_metric", "best_epoch", "best_validation_bce")
         if key in config
     }
     with tracked_run(

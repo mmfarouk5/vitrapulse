@@ -9,7 +9,13 @@ from torch.utils.data import Dataset
 
 from vitrapulse.labels import LABEL_ORDER, MAPPING_VERSION
 from vitrapulse.models.baseline_cnn import BaselineCNN as BaselineCNN
-from vitrapulse.preprocess import INDEX, MANIFEST, PREPROCESSING_VERSION, SIGNALS
+from vitrapulse.preprocess import (
+    DATASET_PREPROCESSING_VERSION,
+    INDEX,
+    MANIFEST,
+    PREPROCESSING_VERSION,
+    SIGNALS,
+)
 from vitrapulse.signals import LEAD_ORDER
 
 SIGNAL_SETTINGS = {
@@ -24,11 +30,17 @@ SIGNAL_SETTINGS = {
 class ECGDataset(Dataset):
     """Memory-map the prepared waveform matrix. Index positions and patient IDs stay aligned."""
 
-    def __init__(self, directory: Path, split: str):
+    def __init__(self, directory: Path, split: str, *, require_complete_labels=False):
         if split not in {"train", "validation", "test"}:
             raise ValueError("Unknown data split")
         self.split = split
         self.manifest = json.loads((directory / MANIFEST).read_text())
+        if (
+            require_complete_labels
+            and self.manifest.get("dataset_preprocessing_version")
+            != DATASET_PREPROCESSING_VERSION
+        ):
+            raise ValueError("Rebuild the dataset with complete labels before training")
         info = self.manifest["signals"]
         if (
             self.manifest["label_order"] != list(LABEL_ORDER)
@@ -50,6 +62,10 @@ class ECGDataset(Dataset):
             ]
         if not self.rows:
             raise ValueError(f"No supervised ECGs in {split} split")
+        if require_complete_labels and any(
+            row["mask"] != [1] * len(LABEL_ORDER) for row in self.rows
+        ):
+            raise ValueError(f"Skipped labels found in the {split} split")
         self.signals = np.memmap(
             directory / SIGNALS,
             mode="r",

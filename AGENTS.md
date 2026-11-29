@@ -34,14 +34,14 @@ Keep `.pre-commit-config.yaml` at the repository root. Run Ruff lint fixes befor
 | 6. `OTHER_CD` | All remaining subclasses of `CD` |
 | 7. `HYP` | Class `HYP` |
 
-For each target, positive likelihood from any supporting code makes the target positive. If its only evidence has likelihood zero, mask that target out of loss and metrics. If a record has no mapped diagnosis or only unknown likelihoods, mask all seven targets and keep the record in the audit index. On other records, an unlisted target counts as zero for the annotation task. Keep source codes and likelihoods. Preserve and flag overlaps between `NORM` and other targets.
+For each target, positive likelihood from any supporting code makes the target positive. If its only evidence has likelihood zero, mark that target as skipped in the label audit. Mark all seven targets as skipped if a record has no mapped diagnosis or only unknown likelihoods. On other records, an unlisted target counts as zero for the annotation task. Keep all records, source codes and likelihoods in the label audit. Preserve and flag overlaps between `NORM` and other targets.
 
-Write versioned outputs under `data/processed/`. For PTB-XL 1.0.3, account for all 21,799 ECGs. Before waveform exclusions, the label policy gives 17,073 training, 2,145 validation and 2,157 test records. Report signal failures separately.
+Write versioned outputs under `data/processed/`. Exclude any ECG with a skipped target before grouping retained ECGs by the official folds. For PTB-XL 1.0.3, account for all 21,799 ECGs, including 585 label exclusions. Before waveform exclusions, 16,947 training, 2,132 validation and 2,135 test records remain. Report signal failures separately.
 
 ## Model and evaluation
 
 - Build the first PyTorch 1D CNN from scratch. Use Conv1d blocks with 32, 64 and 128 channels, ReLU, downsampling and global average pooling. Input is `[batch, 12, 1000]`. Output is `[batch, 7]`.
-- Compute binary cross-entropy with logits per target and average over unmasked entries. Skip an optimizer update when a batch has no usable entries. Apply sigmoid independently to each logit.
+- Compute binary cross-entropy with logits and average over all seven targets for each retained ECG. Select the epoch with the lowest validation loss. Apply sigmoid independently to each logit.
 - Report macro AUROC, macro average precision and per-target metrics with support. State which metrics are undefined. Select thresholds on validation data. Freeze the model, preprocessing and thresholds before the held-out test. Resample patients when computing confidence intervals.
 - Save weights, label order, preprocessing version and settings, thresholds, dataset version and code revision together. Test that reloading the bundle reproduces scores for a fixed input.
 

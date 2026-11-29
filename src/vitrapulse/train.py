@@ -1,4 +1,4 @@
-"""Train and export the ECG model with the lowest masked validation loss."""
+"""Train and export the ECG model with the lowest validation loss."""
 
 import argparse
 import math
@@ -32,21 +32,9 @@ from vitrapulse.tracking import (
 )
 
 
-def masked_loss(logits, targets, mask, *, reduction="mean"):
-    """Undefined for an all-masked batch. The caller then skips the optimizer."""
-    valid = mask.bool()
-    if not valid.any():
-        return None
-    return F.binary_cross_entropy_with_logits(
-        logits[valid], targets[valid], reduction=reduction
-    )
-
-
-def step(model, optimizer, signal, targets, mask):
+def step(model, optimizer, signal, targets):
     optimizer.zero_grad(set_to_none=True)
-    if not mask.any():
-        return None
-    loss = masked_loss(model(signal), targets, mask)
+    loss = F.binary_cross_entropy_with_logits(model(signal), targets)
     loss.backward()
     optimizer.step()
     return loss.detach().item()
@@ -57,19 +45,12 @@ def validation_loss(model, loader, device):
     model.eval()
     total = 0.0
     entries = 0
-    for signal, targets, mask, _ in loader:
-        count = int(mask.sum())
-        if count:
-            loss = masked_loss(
-                model(signal.to(device)),
-                targets.to(device),
-                mask.to(device),
-                reduction="sum",
-            )
-            total += loss.item()
-            entries += count
-    if not entries:
-        raise ValueError("Validation split has no usable targets")
+    for signal, targets, _, _ in loader:
+        loss = F.binary_cross_entropy_with_logits(
+            model(signal.to(device)), targets.to(device), reduction="sum"
+        )
+        total += loss.item()
+        entries += targets.numel()
     loss = total / entries
     if not math.isfinite(loss):
         raise ValueError("Validation loss must be finite")
@@ -108,14 +89,14 @@ def train(
         raise ValueError("A CUDA device is required for this training run")
     torch.manual_seed(seed)
     model = build_model(architecture, model_config).to(device)
-    dataset = ECGDataset(directory, "train")
+    dataset = ECGDataset(directory, "train", require_complete_labels=True)
     loader = DataLoader(
         dataset,
         batch_size=batch_size,
         shuffle=True,
         generator=torch.Generator().manual_seed(seed),
     )
-    validation = ECGDataset(directory, "validation")
+    validation = ECGDataset(directory, "validation", require_complete_labels=True)
     validation_loader = DataLoader(
         validation, batch_size=batch_size, generator=torch.Generator().manual_seed(seed)
     )
@@ -137,7 +118,7 @@ def train(
         "code_revision": code_revision,
         "preprocessing_version": PREPROCESSING_VERSION,
         "split_policy": SPLIT_POLICY,
-        "selection_metric": "validation_masked_bce",
+        "selection_metric": "validation_bce",
     }
     with tracked_run(
         tracking_directory,
@@ -164,21 +145,16 @@ def train(
             started = monotonic()
             total = 0.0
             entries = updates = 0
-            for signal, labels, mask, _ in loader:
+            for signal, labels, _, _ in loader:
                 loss = step(
                     model,
                     optimizer,
                     signal.to(device),
                     labels.to(device),
-                    mask.to(device),
                 )
-                if loss is not None:
-                    valid = int(mask.sum())
-                    total += loss * valid
-                    entries += valid
-                    updates += 1
-            if not entries:
-                raise ValueError("Training epoch has no usable targets")
+                total += loss * labels.numel()
+                entries += labels.numel()
+                updates += 1
             val_loss = validation_loss(model, validation_loader, device)
             if val_loss < best_loss:
                 best_loss = val_loss
@@ -192,17 +168,17 @@ def train(
                 client,
                 run_id,
                 {
-                    "masked_bce": total / entries,
-                    "validation_masked_bce": val_loss,
-                    "valid_entries": entries,
+                    "bce": total / entries,
+                    "validation_bce": val_loss,
+                    "label_entries": entries,
                     "updates": updates,
                     "elapsed_s": elapsed,
                 },
                 step=epoch,
             )
             logger.info(
-                "Epoch %d masked_bce=%.7f validation_masked_bce=%.7f "
-                "valid_entries=%d updates=%d elapsed_s=%.3f",
+                "Epoch %d bce=%.7f validation_bce=%.7f "
+                "label_entries=%d updates=%d elapsed_s=%.3f",
                 epoch,
                 total / entries,
                 val_loss,
@@ -210,12 +186,10 @@ def train(
                 updates,
                 elapsed,
             )
-        selection = {"best_epoch": best_epoch, "best_validation_masked_bce": best_loss}
+        selection = {"best_epoch": best_epoch, "best_validation_bce": best_loss}
         settings.update(selection)
         log_metrics(client, run_id, selection)
-        logger.info(
-            "Selected epoch %d validation_masked_bce=%.7f", best_epoch, best_loss
-        )
+        logger.info("Selected epoch %d validation_bce=%.7f", best_epoch, best_loss)
     model.cpu().load_state_dict(best_weights)
     validate_model(
         model,

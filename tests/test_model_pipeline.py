@@ -17,10 +17,10 @@ from vitrapulse.kaggle_runner import synthetic_release
 from vitrapulse.labels import LABEL_ORDER
 from vitrapulse.model import BaselineCNN, ECGDataset
 from vitrapulse.preprocess import build_dataset
-from vitrapulse.train import masked_loss, step
+from vitrapulse.train import step, validation_loss
 
 
-def test_t05_dataset_and_masked_optimizer_step(tmp_path):
+def test_dataset_and_optimizer_step(tmp_path):
     raw, processed = tmp_path / "raw", tmp_path / "processed"
     synthetic_release(raw)
     build_dataset(raw, processed, verify_release=False)
@@ -42,34 +42,23 @@ def test_t05_dataset_and_masked_optimizer_step(tmp_path):
     ]
     assert len(batch_norms) == 4
     assert model(x[:1]).shape == (1, 7)
-    preds = model(x)
-    assert preds.shape == (2, 7)
-    mask[:, 2:] = False
-    changed = y.clone()
-    changed[~mask] = 1 - changed[~mask]
-    loss = masked_loss(preds, y, mask)
-    np.testing.assert_allclose(
-        float(loss.detach()),
-        torch.nn.functional.binary_cross_entropy_with_logits(
-            preds[:, :2], y[:, :2]
-        ).item(),
-    )
-    loss2 = masked_loss(preds, changed, mask)
-    torch.testing.assert_close(loss, loss2)
-    grads = torch.autograd.grad(loss, preds, retain_graph=True)[0]
-    torch.testing.assert_close(grads, torch.autograd.grad(loss2, preds)[0])
-    assert not grads[~mask].any()
+    assert mask.all()
     optimizer = torch.optim.Adam(model.parameters())
     before = model.head.weight.detach().clone()
-    assert step(model, optimizer, x, y, mask) > 0
+    assert step(model, optimizer, x, y) > 0
     assert not torch.equal(before, model.head.weight)
-    after = model.head.weight.detach().clone()
-    updates = optimizer.state[model.head.weight]["step"].clone()
-    tracked_batches = [layer.num_batches_tracked.clone() for layer in batch_norms]
-    assert step(model, optimizer, x, y, torch.zeros_like(mask)) is None
-    torch.testing.assert_close(after, model.head.weight)
-    torch.testing.assert_close(updates, optimizer.state[model.head.weight]["step"])
-    assert [layer.num_batches_tracked for layer in batch_norms] == tracked_batches
+
+    validation = ECGDataset(processed, "validation", require_complete_labels=True)
+    loader = torch.utils.data.DataLoader(validation, batch_size=1)
+    model.eval()
+    signals, targets, _, _ = next(
+        iter(torch.utils.data.DataLoader(validation, batch_size=len(validation)))
+    )
+    with torch.inference_mode():
+        expected = torch.nn.functional.binary_cross_entropy_with_logits(
+            model(signals), targets
+        ).item()
+    assert validation_loss(model, loader, "cpu") == pytest.approx(expected)
 
 
 def predictions(split="validation"):
@@ -241,17 +230,18 @@ def test_private_kaggle_fixture_runs_the_shipped_script(tmp_path):
     training = client.get_run(frozen["mlflow_run_id"])
     validation = client.get_run(report["mlflow_run_id"])
     assert training.info.status == validation.info.status == "FINISHED"
-    assert training.data.metrics["masked_bce"] > 0
+    assert training.data.metrics["bce"] > 0
     assert f"seed={training.data.params['seed']} " in train_events[0]["message"]
     assert training.data.params["device"] == "cpu"
     assert training.data.params["epochs"] == "3"
+    assert frozen["selection_metric"] == "validation_bce"
     history = client.get_metric_history(
         training.info.run_id, frozen["selection_metric"]
     )
     assert sorted(metric.step for metric in history) == [1, 2, 3]
     winner = min(history, key=lambda metric: (metric.value, metric.step))
     assert frozen["best_epoch"] == winner.step
-    assert frozen["best_validation_masked_bce"] == winner.value
+    assert frozen["best_validation_bce"] == winner.value
     assert training.data.params["model.classifier_dropout"] == "0.45"
     assert validation.data.tags["training_run_id"] == training.info.run_id
     assert validation.data.metrics["macro_auroc"] == report["macro"]["auroc"]["value"]

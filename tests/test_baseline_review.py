@@ -41,7 +41,7 @@ def test_baseline_training_and_validation(tmp_path, monkeypatch):
     assert list(run.iterdir()) == [bundle]
     model, frozen = load_bundle(bundle)
     assert frozen["best_epoch"] == 2
-    assert frozen["best_validation_masked_bce"] == 0.4
+    assert frozen["best_validation_bce"] == 0.4
     assert not torch.equal(
         epoch_weights[1]["head.weight"], epoch_weights[3]["head.weight"]
     )

@@ -36,10 +36,18 @@ from vitrapulse.signals import LEAD_ORDER, QualityFlag
 from vitrapulse.waveforms import prepare_ptbxl_record
 
 PREPROCESSING_VERSION = "v1"
+DATASET_PREPROCESSING_VERSION = "v2"
 DEFAULT_OUTPUT = (
-    Path("data/processed") / f"ptbxl-{RELEASE}" / f"100hz-{PREPROCESSING_VERSION}"
+    Path("data/processed")
+    / f"ptbxl-{RELEASE}"
+    / f"100hz-{DATASET_PREPROCESSING_VERSION}"
 )
-EXPECTED_LABEL_ELIGIBLE = {"train": 17073, "validation": 2145, "test": 2157}
+EXPECTED_LABEL_ELIGIBLE = {"train": 16947, "validation": 2132, "test": 2135}
+EXPECTED_LABEL_EXCLUSIONS = {
+    "no_mapped_diagnosis": 411,
+    "only_unknown_likelihood": 13,
+    "partially_masked_labels": 161,
+}
 SIGNALS = "signals.f32"
 INDEX = "index.jsonl"
 MANIFEST = "manifest.json"
@@ -94,9 +102,11 @@ def _write_dataset(
         for number, ecg_id in enumerate(sorted(metadata.records), 1):
             record = metadata.records[ecg_id]
             mapped = map_labels(record.scp_codes, targets)
+            if not all(mapped.mask):
+                exclusions[mapped.exclusion_reason or "partially_masked_labels"] += 1
+                continue
             signal, decision, quality = _waveform(root, record)
-            label_eligible = mapped.exclusion_reason is None
-            supervised = label_eligible and signal is not None
+            supervised = signal is not None
             signal_row = None
             if signal is not None:
                 signal_row = signal_count
@@ -112,7 +122,7 @@ def _write_dataset(
                 "mapping_version": MAPPING_VERSION,
                 "preprocessing_version": PREPROCESSING_VERSION,
                 **asdict(mapped),
-                "label_eligible": label_eligible,
+                "label_eligible": True,
                 "waveform_decision": decision,
                 "quality_flags": [asdict(flag) for flag in quality],
                 "supervised_eligible": supervised,
@@ -122,30 +132,33 @@ def _write_dataset(
             index.write(json.dumps(row, sort_keys=True, allow_nan=False) + "\n")
             counts = splits[record.split]
             counts.records += 1
-            counts.label_eligible += label_eligible
+            counts.label_eligible += 1
             counts.scoring_eligible += signal is not None
             counts.supervised_eligible += supervised
             counts.manual_review += decision == "manual_review"
             counts.unreadable += decision == "unreadable"
-            if mapped.exclusion_reason:
-                exclusions[mapped.exclusion_reason] += 1
             flags.update(flag.reason for flag in quality)
             if number % 1000 == 0:
                 log.info("Indexed %d of %d ECGs", number, len(metadata.records))
 
-    if verify_release:
-        totals = {split: counts.records for split, counts in splits.items()}
-        eligible = {split: counts.label_eligible for split, counts in splits.items()}
-        if totals != EXPECTED_SPLITS or eligible != EXPECTED_LABEL_ELIGIBLE:
-            raise ValueError(
-                f"PTB-XL {RELEASE} EDA mismatch: records {totals}, label-eligible {eligible}"
-            )
+    source_counts = Counter(record.split for record in metadata.records.values())
+    eligible = {split: counts.records for split, counts in splits.items()}
+    if verify_release and (
+        source_counts != EXPECTED_SPLITS
+        or eligible != EXPECTED_LABEL_ELIGIBLE
+        or exclusions != EXPECTED_LABEL_EXCLUSIONS
+    ):
+        raise ValueError(
+            f"PTB-XL {RELEASE} EDA mismatch: source {dict(source_counts)}, "
+            f"label-eligible {eligible}, exclusions {dict(exclusions)}"
+        )
     return {
         "release": metadata.release,
         "release_counts_verified": verify_release,
         "csv_sha256": metadata.csv_sha256,
         "mapping_version": MAPPING_VERSION,
         "preprocessing_version": PREPROCESSING_VERSION,
+        "dataset_preprocessing_version": DATASET_PREPROCESSING_VERSION,
         "label_order": LABEL_ORDER,
         "signals": {
             "path": SIGNALS,
@@ -156,6 +169,7 @@ def _write_dataset(
             "unit": "mV",
         },
         "by_split": {split: asdict(counts) for split, counts in splits.items()},
+        "source_by_split": source_counts,
         "label_exclusions": exclusions,
         "waveform_flags": flags,
         "sha256": {name: _sha256(directory / name) for name in (INDEX, SIGNALS)},
