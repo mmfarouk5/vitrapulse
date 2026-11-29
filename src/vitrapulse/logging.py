@@ -8,15 +8,16 @@ from datetime import UTC, datetime
 
 class _JsonFormatter(logging.Formatter):
     def format(self, record: logging.LogRecord) -> str:
-        return json.dumps(
-            {
-                "timestamp": datetime.fromtimestamp(record.created, UTC).isoformat(),
-                "level": record.levelname,
-                "logger": record.name,
-                "message": record.getMessage(),
-                "correlation_id": getattr(record, "correlation_id", None),
-            }
-        )
+        event = {
+            "timestamp": datetime.fromtimestamp(record.created, UTC).isoformat(),
+            "level": record.levelname,
+            "logger": record.name,
+            "message": record.getMessage(),
+            "correlation_id": getattr(record, "correlation_id", None),
+        }
+        if hasattr(record, "mlflow_run_id"):
+            event["mlflow_run_id"] = record.mlflow_run_id
+        return json.dumps(event)
 
 
 def configure_logging(level: int | str = logging.INFO) -> None:

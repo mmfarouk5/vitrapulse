@@ -1,14 +1,14 @@
-"""100 Hz CNN baseline and access to supervised waveform rows."""
+"""Access to supervised waveform rows and their preprocessing contract."""
 
 import json
 from pathlib import Path
 
 import numpy as np
 import torch
-from torch import nn
 from torch.utils.data import Dataset
 
 from vitrapulse.labels import LABEL_ORDER, MAPPING_VERSION
+from vitrapulse.models.baseline_cnn import BaselineCNN as BaselineCNN
 from vitrapulse.preprocess import INDEX, MANIFEST, PREPROCESSING_VERSION, SIGNALS
 from vitrapulse.signals import LEAD_ORDER
 
@@ -19,29 +19,6 @@ SIGNAL_SETTINGS = {
     "lead_order": list(LEAD_ORDER),
     "normalization": "none",
 }
-
-
-class BaselineCNN(nn.Module):
-    def __init__(self) -> None:
-        super().__init__()
-        blocks = []
-        inputs = len(LEAD_ORDER)
-        for channels in (32, 64, 128):
-            blocks.extend(
-                [
-                    nn.Conv1d(inputs, channels, kernel_size=7, padding=3),
-                    nn.ReLU(),
-                    nn.MaxPool1d(2),
-                ]
-            )
-            inputs = channels
-        self.features = nn.Sequential(*blocks, nn.AdaptiveAvgPool1d(1))
-        self.head = nn.Linear(inputs, len(LABEL_ORDER))
-
-    def forward(self, signal: torch.Tensor) -> torch.Tensor:
-        if signal.ndim != 3 or tuple(signal.shape[1:]) != (12, 1000):
-            raise ValueError("Expected [batch, 12, 1000] native mV input")
-        return self.head(self.features(signal).squeeze(-1))
 
 
 class ECGDataset(Dataset):

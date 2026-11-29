@@ -479,7 +479,7 @@ def test_run_bundle_worker_parity(workflow):
     import wfdb
 
     from vitrapulse.bundle import load_bundle
-    from vitrapulse.model import BaselineCNN
+    from vitrapulse.models import model_from_settings
 
     w = workflow
     bundle = w["store"].settings.bundle
@@ -487,7 +487,7 @@ def test_run_bundle_worker_parity(workflow):
         run = Path(directory)
         shutil.copyfile(run / "bundle.pt", bundle)
         state = torch.load(run / "checkpoint.pt", map_location="cpu", weights_only=True)
-        reference = BaselineCNN().eval()
+        reference = model_from_settings(state["settings"]).eval()
         reference.load_state_dict(state["weights"])
         _, meta = load_bundle(bundle)
         assert meta["run_id"] == state["settings"]["run_id"]

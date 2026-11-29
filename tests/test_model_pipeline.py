@@ -7,6 +7,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 import torch
+from mlflow import MlflowClient
 
 from vitrapulse import evaluation
 from vitrapulse.bundle import fixture_bundle, load_bundle, metadata, save_bundle
@@ -15,6 +16,7 @@ from vitrapulse.kaggle import prepare
 from vitrapulse.kaggle_runner import synthetic_release
 from vitrapulse.labels import LABEL_ORDER
 from vitrapulse.model import BaselineCNN, ECGDataset
+from vitrapulse.models import model_from_settings
 from vitrapulse.preprocess import build_dataset
 from vitrapulse.train import masked_loss, step
 
@@ -34,7 +36,13 @@ def test_t05_dataset_and_masked_optimizer_step(tmp_path):
         layer.out_channels
         for layer in model.features
         if isinstance(layer, torch.nn.Conv1d)
-    ] == [32, 64, 128]
+    ] == [32, 64, 128, 128]
+    assert sum(isinstance(layer, torch.nn.Linear) for layer in model.modules()) == 2
+    batch_norms = [
+        layer for layer in model.features if isinstance(layer, torch.nn.BatchNorm1d)
+    ]
+    assert len(batch_norms) == 4
+    assert model(x[:1]).shape == (1, 7)
     preds = model(x)
     assert preds.shape == (2, 7)
     mask[:, 2:] = False
@@ -58,9 +66,11 @@ def test_t05_dataset_and_masked_optimizer_step(tmp_path):
     assert not torch.equal(before, model.head.weight)
     after = model.head.weight.detach().clone()
     updates = optimizer.state[model.head.weight]["step"].clone()
+    tracked_batches = [layer.num_batches_tracked.clone() for layer in batch_norms]
     assert step(model, optimizer, x, y, torch.zeros_like(mask)) is None
     torch.testing.assert_close(after, model.head.weight)
     torch.testing.assert_close(updates, optimizer.state[model.head.weight]["step"])
+    assert [layer.num_batches_tracked for layer in batch_norms] == tracked_batches
 
 
 def predictions(split="validation"):
@@ -144,6 +154,8 @@ def test_bundle_roundtrip_and_incompatible_contract(tmp_path):
     )
     original = torch.load(path, weights_only=True)
     for key, changed, error in [
+        ("architecture", "unknown-cnn", "Unsupported model architecture"),
+        ("model_config", None, "Missing model settings"),
         ("label_order", list(reversed(LABEL_ORDER)), "label order"),
         ("preprocessing_version", "changed", "preprocessing"),
         ("thresholds", [float("nan")] * 7, "finite"),
@@ -167,7 +179,15 @@ def test_private_kaggle_fixture_runs_the_shipped_script(tmp_path):
     with pytest.raises(ValueError, match="positive"):
         prepare(root, staging, "testowner/fixture-job", 0)
     assert not staging.exists()
-    launch = prepare(root, staging, "testowner/fixture-job", 1)
+    config = tmp_path / "experiment.toml"
+    config.write_text(
+        (root / "configs/baseline_cnn.toml")
+        .read_text()
+        .replace("channels = [32, 64, 128, 128]", "channels = [8, 16, 24, 32]")
+        .replace("batch_norm = true", "batch_norm = false")
+        .replace("classifier_dropout = 0.3", "classifier_dropout = 0.45")
+    )
+    launch = prepare(root, staging, "testowner/fixture-job", 1, config=config)
     meta = json.loads((staging / "kernel-metadata.json").read_text())
     assert meta["is_private"] is True and meta["enable_gpu"] is True
     assert meta["machine_shape"] == "NvidiaTeslaT4"
@@ -178,6 +198,7 @@ def test_private_kaggle_fixture_runs_the_shipped_script(tmp_path):
         "vitrapulse.evaluation",
     ]
     assert set(p.name for p in staging.iterdir()) == {"run.py", "kernel-metadata.json"}
+    config.unlink()  # The staged script contains its own copy.
     output = tmp_path / "output"
     env = {
         key: value for key, value in os.environ.items() if not key.startswith("KAGGLE_")
@@ -191,21 +212,51 @@ def test_private_kaggle_fixture_runs_the_shipped_script(tmp_path):
     settings = json.loads((output / "settings.json").read_text())
     events = [json.loads(s) for s in (output / "train.jsonl").read_text().splitlines()]
     assert settings["device"] == "cpu"
+    assert settings["epochs"] == 1
+    assert settings["model_config"]["channels"] == [8, 16, 24, 32]
+    assert settings["model_config"]["classifier_dropout"] == 0.45
     train_events = [r for r in events if r["logger"] == "vitrapulse.train"]
     assert train_events and all(
-        r["correlation_id"] == settings["run_id"] for r in train_events
+        r["correlation_id"] == r["mlflow_run_id"] == settings["run_id"]
+        for r in train_events
     )
     assert (
         "seed=17" in train_events[0]["message"]
         and "masked_bce=" in train_events[-1]["message"]
     )
-    _, frozen = load_bundle(output / "bundle.pt")
+    restored, frozen = load_bundle(output / "bundle.pt")
     assert frozen["code_revision"] == launch["code_revision"]
+    assert frozen["model_config"] == settings["model_config"]
+    assert not any(
+        isinstance(layer, torch.nn.BatchNorm1d) for layer in restored.modules()
+    )
+    state = torch.load(output / "checkpoint.pt", weights_only=True)
+    checkpoint = model_from_settings(state["settings"]).eval()
+    checkpoint.load_state_dict(state["weights"])
+    signal = torch.randn(1, 12, 1000)
+    torch.testing.assert_close(restored(signal).sigmoid(), checkpoint(signal).sigmoid())
     report = json.loads((output / "validation.json").read_text())
     assert (
         report["split"] == "validation" and frozen["thresholds"] == report["thresholds"]
     )
     assert not (output / "test.json").exists()
+    validation_event = next(r for r in events if r["logger"] == "vitrapulse.evaluation")
+    assert validation_event["mlflow_run_id"] == report["mlflow_run_id"]
+    client = MlflowClient(tracking_uri=f"sqlite:///{output / 'mlflow/tracking.db'}")
+    training = client.get_run(settings["mlflow_run_id"])
+    validation = client.get_run(report["mlflow_run_id"])
+    assert training.info.status == validation.info.status == "FINISHED"
+    assert training.data.metrics["masked_bce"] > 0
+    assert training.data.params["model.classifier_dropout"] == "0.45"
+    assert validation.data.tags["training_run_id"] == training.info.run_id
+    assert validation.data.metrics["macro_auroc"] == report["macro"]["auroc"]["value"]
+    assert {
+        artifact.path for artifact in client.list_artifacts(validation.info.run_id)
+    } == {
+        "bundle.pt",
+        "thresholds.json",
+        "validation.json",
+    }
 
 
 def test_frozen_evaluation_on_synthetic_test_split(tmp_path):
@@ -216,9 +267,15 @@ def test_frozen_evaluation_on_synthetic_test_split(tmp_path):
     build_dataset(raw, processed, verify_release=False)
     dataset = ECGDataset(processed, "validation")
     bundle, report = tmp_path / "fixture.pt", tmp_path / "test.json"
-    save_bundle(
-        bundle, BaselineCNN(), metadata([0.5] * 7, dataset.dataset_version, "test")
-    )
+    meta = metadata([0.5] * 7, dataset.dataset_version, "test")
+    meta["mlflow_run_id"] = "frozen-training-run"
+    save_bundle(bundle, BaselineCNN(), meta)
     held_out(processed, bundle, report, 8, 17)
     metrics = json.loads(report.read_text())
     assert metrics["split"] == "test" and metrics["patient_bootstrap"]["patients"] == 2
+    client = MlflowClient(tracking_uri=f"sqlite:///{tmp_path / 'mlflow/tracking.db'}")
+    run = client.get_run(metrics["mlflow_run_id"])
+    assert run.data.tags["training_run_id"] == meta["mlflow_run_id"]
+    assert [artifact.path for artifact in client.list_artifacts(run.info.run_id)] == [
+        "test.json"
+    ]

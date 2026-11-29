@@ -16,8 +16,18 @@ from sklearn.metrics import (
 from torch.utils.data import DataLoader
 
 from vitrapulse.bundle import load_bundle, metadata, save_bundle
+from vitrapulse.experiment import (
+    TRACKING_OPTIONS,
+    TRAINING_OPTIONS,
+    add_options,
+    load_experiment,
+    with_overrides,
+)
 from vitrapulse.labels import LABEL_ORDER
-from vitrapulse.model import BaselineCNN, ECGDataset
+from vitrapulse.logging import configure_logging
+from vitrapulse.model import ECGDataset
+from vitrapulse.models import model_from_settings
+from vitrapulse.tracking import log_metrics, log_parameters, run_logger, tracked_run
 
 METRICS = ("auroc", "average_precision", "sensitivity", "specificity", "precision")
 
@@ -174,39 +184,136 @@ def bootstrap(
     }
 
 
-def validate(directory: Path, checkpoint: Path, output: Path) -> dict:
+def _summary_metrics(report: dict) -> dict:
+    return {
+        **{
+            f"macro_{name}": metric["value"] for name, metric in report["macro"].items()
+        },
+        **{
+            f"{label}_{name}": value
+            for label, target in report["per_target"].items()
+            for name, value in target.items()
+        },
+    }
+
+
+def validate(
+    directory: Path,
+    checkpoint: Path,
+    output: Path,
+    *,
+    tracking_uri: str | None = None,
+    experiment_name: str | None = None,
+    run_name: str | None = None,
+) -> dict:
     dataset = ECGDataset(directory, "validation")
     state = torch.load(checkpoint, map_location="cpu", weights_only=True)
     config = state["settings"]
     if config["dataset_version"] != dataset.dataset_version:
         raise ValueError("Validation dataset differs from training dataset")
-    model = BaselineCNN()
+    model = model_from_settings(config)
     model.load_state_dict(state["weights"])
-    data = predict(model, dataset)
-    thresholds, reasons = fit_thresholds(data)
-    meta = metadata(thresholds, dataset.dataset_version, config["code_revision"])
-    meta["threshold_policy"] = reasons
-    meta["run_id"] = config["run_id"]
     output.mkdir(parents=True, exist_ok=True)
-    report = metrics(data, thresholds)
-    report.update(thresholds=thresholds, threshold_policy=reasons)
-    (output / "validation.json").write_text(
-        json.dumps(report, indent=2, allow_nan=False) + "\n"
-    )
-    save_bundle(output / "bundle.pt", model, meta)
+    with tracked_run(
+        output,
+        "validation",
+        tracking_uri=tracking_uri,
+        experiment_name=experiment_name,
+        run_name=run_name,
+        training_run_id=config.get("mlflow_run_id"),
+    ) as (client, run_id):
+        log_parameters(
+            client,
+            run_id,
+            {
+                **{key: config[key] for key in TRAINING_OPTIONS if key in config},
+                "architecture": model.architecture,
+                "model_config": model.model_config,
+                "dataset_version": dataset.dataset_version,
+                "code_revision": config["code_revision"],
+            },
+        )
+        data = predict(model, dataset)
+        thresholds, reasons = fit_thresholds(data)
+        meta = metadata(
+            thresholds, dataset.dataset_version, config["code_revision"], model=model
+        )
+        meta.update(
+            threshold_policy=reasons,
+            run_id=config["run_id"],
+            mlflow_run_id=config.get("mlflow_run_id"),
+        )
+        report = metrics(data, thresholds)
+        report.update(
+            thresholds=thresholds, threshold_policy=reasons, mlflow_run_id=run_id
+        )
+        report_path = output / "validation.json"
+        report_path.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n")
+        bundle = save_bundle(output / "bundle.pt", model, meta)
+        log_metrics(client, run_id, _summary_metrics(report))
+        client.log_dict(
+            run_id, dict(zip(LABEL_ORDER, thresholds, strict=True)), "thresholds.json"
+        )
+        for path in (report_path, bundle):
+            client.log_artifact(run_id, str(path))
+        run_logger("vitrapulse.evaluation", run_id).info(
+            "Validation complete examples=%d architecture=%s",
+            len(dataset),
+            model.architecture,
+        )
     return report
 
 
-def held_out(directory: Path, bundle: Path, output: Path, repetitions: int, seed: int):
+def held_out(
+    directory: Path,
+    bundle: Path,
+    output: Path,
+    repetitions: int,
+    seed: int,
+    *,
+    tracking_uri: str | None = None,
+    experiment_name: str | None = None,
+    run_name: str | None = None,
+) -> None:
     model, meta = load_bundle(bundle)
     dataset = ECGDataset(directory, "test")
     if meta["dataset_version"] != dataset.dataset_version:
         raise ValueError("Test dataset differs from frozen bundle dataset")
-    data = predict(model, dataset)
-    report = metrics(data, meta["thresholds"])
-    report["patient_bootstrap"] = bootstrap(data, meta["thresholds"], repetitions, seed)
     output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n")
+    with tracked_run(
+        output.parent,
+        "test",
+        tracking_uri=tracking_uri,
+        experiment_name=experiment_name,
+        run_name=run_name,
+        training_run_id=meta.get("mlflow_run_id"),
+    ) as (client, run_id):
+        log_parameters(
+            client,
+            run_id,
+            {
+                "architecture": model.architecture,
+                "model_config": model.model_config,
+                "dataset_version": dataset.dataset_version,
+                "code_revision": meta["code_revision"],
+                "bootstrap_repetitions": repetitions,
+                "seed": seed,
+            },
+        )
+        data = predict(model, dataset)
+        report = metrics(data, meta["thresholds"])
+        report["patient_bootstrap"] = bootstrap(
+            data, meta["thresholds"], repetitions, seed
+        )
+        report["mlflow_run_id"] = run_id
+        output.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n")
+        log_metrics(client, run_id, _summary_metrics(report))
+        client.log_dict(run_id, report, "test.json")
+        run_logger("vitrapulse.evaluation", run_id).info(
+            "Held-out evaluation complete examples=%d architecture=%s",
+            len(dataset),
+            model.architecture,
+        )
 
 
 def main():
@@ -222,11 +329,27 @@ def main():
     test.add_argument("--output", type=Path, required=True)
     test.add_argument("--bootstrap", type=int, default=1000)
     test.add_argument("--seed", type=int, default=17)
+    for command in (val, test):
+        command.add_argument("--config", type=Path, help="TOML tracking settings")
+        add_options(command, TRACKING_OPTIONS)
     args = parser.parse_args()
-    if args.command == "validate":
-        validate(args.dataset, args.checkpoint, args.output)
-    else:
-        held_out(args.dataset, args.bundle, args.output, args.bootstrap, args.seed)
+    configure_logging()
+    try:
+        config = load_experiment(args.config)
+        tracking = with_overrides(config.tracking, args, TRACKING_OPTIONS)
+        if args.command == "validate":
+            validate(args.dataset, args.checkpoint, args.output, **tracking)
+        else:
+            held_out(
+                args.dataset,
+                args.bundle,
+                args.output,
+                args.bootstrap,
+                args.seed,
+                **tracking,
+            )
+    except (OSError, ValueError) as error:
+        parser.error(str(error))
 
 
 if __name__ == "__main__":

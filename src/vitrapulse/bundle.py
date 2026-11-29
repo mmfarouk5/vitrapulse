@@ -1,19 +1,29 @@
 """Persist a frozen model, validated preprocessing contract and seven thresholds."""
 
+from copy import deepcopy
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
 import torch
 
 from vitrapulse.labels import LABEL_ORDER, MAPPING_VERSION
-from vitrapulse.model import SIGNAL_SETTINGS, BaselineCNN
+from vitrapulse.model import SIGNAL_SETTINGS
+from vitrapulse.models import DEFAULT_ARCHITECTURE, model_from_settings
+from vitrapulse.models.baseline_cnn import BaselineCNN, baseline_defaults
 from vitrapulse.preprocess import PREPROCESSING_VERSION
 
 
-def metadata(thresholds, dataset_version: str, code_revision: str) -> dict:
+def metadata(
+    thresholds, dataset_version: str, code_revision: str, *, model=None
+) -> dict:
     return {
         "format_version": 1,
-        "architecture": "baseline-cnn-v1",
+        "architecture": model.architecture
+        if model is not None
+        else DEFAULT_ARCHITECTURE,
+        "model_config": deepcopy(model.model_config)
+        if model is not None
+        else baseline_defaults(),
         "label_order": list(LABEL_ORDER),
         "mapping_version": MAPPING_VERSION,
         "preprocessing_version": PREPROCESSING_VERSION,
@@ -33,7 +43,7 @@ def _validate(meta: dict) -> None:
         or meta.get("mapping_version") != MAPPING_VERSION
     ):
         raise ValueError("Incompatible bundle preprocessing settings or version")
-    if meta.get("format_version") != 1 or meta.get("architecture") != "baseline-cnn-v1":
+    if meta.get("format_version") != 1 or "architecture" not in meta:
         raise ValueError("Unsupported model bundle format or architecture")
     thresholds = meta.get("thresholds")
     if (
@@ -46,24 +56,34 @@ def _validate(meta: dict) -> None:
         raise ValueError("Missing dataset version or code revision")
 
 
-def save_bundle(path: Path, model: BaselineCNN, meta: dict) -> Path:
-    _validate(meta)
+def save_model_state(path: Path, document: dict) -> Path:
+    """Publish a checkpoint or bundle only after the complete state is written."""
     path.parent.mkdir(parents=True, exist_ok=True)
     with NamedTemporaryFile(dir=path.parent, delete=False) as temp:
         staged = Path(temp.name)
     try:
-        torch.save({"metadata": meta, "weights": model.state_dict()}, staged)
+        torch.save(document, staged)
         staged.replace(path)
     finally:
         staged.unlink(missing_ok=True)
     return path
 
 
-def load_bundle(path: Path) -> tuple[BaselineCNN, dict]:
+def save_bundle(path: Path, model: torch.nn.Module, meta: dict) -> Path:
+    _validate(meta)
+    if (
+        meta["architecture"] != model.architecture
+        or meta.get("model_config") != model.model_config
+    ):
+        raise ValueError("Bundle architecture or settings differ from the model")
+    return save_model_state(path, {"metadata": meta, "weights": model.state_dict()})
+
+
+def load_bundle(path: Path) -> tuple[torch.nn.Module, dict]:
     document = torch.load(path, map_location="cpu", weights_only=True)
     meta = document["metadata"]
     _validate(meta)
-    model = BaselineCNN()
+    model = model_from_settings(meta)
     model.load_state_dict(document["weights"], strict=True)
     return model.eval(), meta
 

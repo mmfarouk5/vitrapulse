@@ -64,7 +64,7 @@ def synthetic_release(root: Path) -> None:
             )
 
 
-def commands(raw, processed, output, *, fixture, revision, epochs):
+def commands(raw, processed, output, *, fixture, revision, epochs=None, config=None):
     prep = [
         "-m",
         "vitrapulse.preprocess",
@@ -75,6 +75,8 @@ def commands(raw, processed, output, *, fixture, revision, epochs):
     ]
     if fixture:
         prep.append("--fixture")
+    config_args = ["--config", str(config)] if config is not None else []
+    epoch_args = ["--epochs", str(epochs)] if epochs is not None else []
     return [
         prep,
         [
@@ -86,10 +88,10 @@ def commands(raw, processed, output, *, fixture, revision, epochs):
             str(output),
             "--device",
             "cpu" if fixture else "cuda",
-            "--epochs",
-            str(epochs),
             "--code-revision",
             revision,
+            *config_args,
+            *epoch_args,
         ],
         [
             "-m",
@@ -101,6 +103,7 @@ def commands(raw, processed, output, *, fixture, revision, epochs):
             str(output / "checkpoint.pt"),
             "--output",
             str(output),
+            *config_args,
         ],
     ]
 
@@ -111,9 +114,12 @@ def main():
     parser.add_argument("--output", type=Path, default=Path("/kaggle/working"))
     parser.add_argument("--dataset-root", type=Path)
     parser.add_argument("--code-revision", required=True)
-    parser.add_argument("--epochs", type=int, required=True)
+    parser.add_argument("--epochs", type=int)
+    parser.add_argument("--config", type=Path)
     args = parser.parse_args()
-    if args.epochs < 1 or (args.fixture and args.dataset_root):
+    if (args.epochs is not None and args.epochs < 1) or (
+        args.fixture and args.dataset_root
+    ):
         parser.error("Choose positive epochs and only one data source")
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=True)
@@ -136,6 +142,7 @@ def main():
             fixture=args.fixture,
             revision=args.code_revision,
             epochs=args.epochs,
+            config=args.config.resolve() if args.config else None,
         )
         env = os.environ.copy()
         if args.fixture:
