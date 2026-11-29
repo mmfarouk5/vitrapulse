@@ -154,7 +154,12 @@ def prepare(
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--job-id", required=True, help="owner/kernel-slug")
-    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument(
+        "--output",
+        type=Path,
+        default=Path("artifacts/kaggle-baseline/job"),
+        help="directory for the staged Kaggle job (default: %(default)s)",
+    )
     parser.add_argument("--epochs", type=int, help="Override configured epochs")
     parser.add_argument("--config", type=Path, help="TOML experiment settings to embed")
     parser.add_argument(
