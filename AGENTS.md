@@ -40,7 +40,7 @@ Write versioned outputs under `data/processed/`. Exclude any ECG with a skipped 
 
 ## Model and evaluation
 
-- Build the first PyTorch 1D CNN from scratch. Use Conv1d blocks with 32, 64 and 128 channels, ReLU, downsampling and global average pooling. Input is `[batch, 12, 1000]`. Output is `[batch, 7]`.
+- Build the first PyTorch 1D CNN from scratch. Use four Conv1d blocks with 32, 64, 128 and 128 output channels, respectively, with ReLU, downsampling and global average pooling. Input is `[batch, 12, 1000]`. Output is `[batch, 7]`.
 - Compute binary cross-entropy with logits and average over all seven targets for each retained ECG. Select the epoch with the lowest validation loss. Apply sigmoid independently to each logit.
 - Report macro AUROC, macro average precision and per-target metrics with support. State which metrics are undefined. Select thresholds on validation data. Freeze the model, preprocessing and thresholds before the held-out test. Resample patients when computing confidence intervals.
 - Save weights, label order, preprocessing version and settings, thresholds, dataset version and code revision together. Test that reloading the bundle reproduces scores for a fixed input.
