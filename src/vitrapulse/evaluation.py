@@ -213,9 +213,39 @@ def validate(
         raise ValueError("Validation dataset differs from training dataset")
     model = model_from_settings(config)
     model.load_state_dict(state["weights"])
-    output.mkdir(parents=True, exist_ok=True)
-    with tracked_run(
+    report = validate_model(
+        model,
+        dataset,
+        config,
         output,
+        tracking_directory=output,
+        tracking_uri=tracking_uri,
+        experiment_name=experiment_name,
+        run_name=run_name,
+    )
+    (output / "validation.json").write_text(json.dumps(report, indent=2) + "\n")
+    return report
+
+
+def validate_model(
+    model: torch.nn.Module,
+    dataset: ECGDataset,
+    config: dict,
+    output: Path,
+    *,
+    tracking_directory: Path,
+    tracking_uri: str | None = None,
+    experiment_name: str | None = None,
+    run_name: str | None = None,
+) -> dict:
+    """Fit thresholds for a trained model and export its frozen bundle."""
+    selection = {
+        key: config[key]
+        for key in ("selection_metric", "best_epoch", "best_validation_masked_bce")
+        if key in config
+    }
+    with tracked_run(
+        tracking_directory,
         "validation",
         tracking_uri=tracking_uri,
         experiment_name=experiment_name,
@@ -242,20 +272,23 @@ def validate(
             threshold_policy=reasons,
             run_id=config["run_id"],
             mlflow_run_id=config.get("mlflow_run_id"),
+            validation_run_id=run_id,
+            **selection,
         )
         report = metrics(data, thresholds)
         report.update(
-            thresholds=thresholds, threshold_policy=reasons, mlflow_run_id=run_id
+            thresholds=thresholds,
+            threshold_policy=reasons,
+            mlflow_run_id=run_id,
+            **selection,
         )
-        report_path = output / "validation.json"
-        report_path.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n")
         bundle = save_bundle(output / "bundle.pt", model, meta)
         log_metrics(client, run_id, _summary_metrics(report))
         client.log_dict(
             run_id, dict(zip(LABEL_ORDER, thresholds, strict=True)), "thresholds.json"
         )
-        for path in (report_path, bundle):
-            client.log_artifact(run_id, str(path))
+        client.log_dict(run_id, report, "validation.json")
+        client.log_artifact(run_id, str(bundle))
         run_logger("vitrapulse.evaluation", run_id).info(
             "Validation complete examples=%d architecture=%s",
             len(dataset),

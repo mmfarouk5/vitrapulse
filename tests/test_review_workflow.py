@@ -479,18 +479,13 @@ def test_run_bundle_worker_parity(workflow):
     import wfdb
 
     from vitrapulse.bundle import load_bundle
-    from vitrapulse.models import model_from_settings
 
     w = workflow
     bundle = w["store"].settings.bundle
     if directory := os.getenv("VP_ACCEPTANCE_RUN"):
-        run = Path(directory)
-        shutil.copyfile(run / "bundle.pt", bundle)
-        state = torch.load(run / "checkpoint.pt", map_location="cpu", weights_only=True)
-        reference = model_from_settings(state["settings"]).eval()
-        reference.load_state_dict(state["weights"])
-        _, meta = load_bundle(bundle)
-        assert meta["run_id"] == state["settings"]["run_id"]
+        downloaded = Path(directory) / "bundle.pt"
+        shutil.copyfile(downloaded, bundle)
+        reference, _ = load_bundle(downloaded)
     else:
         reference, _ = load_bundle(bundle)
     samples, _ = wfdb.rdsamp(str(w["files"][0].with_suffix("")))

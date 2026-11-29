@@ -93,22 +93,12 @@ def commands(raw, processed, output, *, fixture, revision, epochs=None, config=N
             *config_args,
             *epoch_args,
         ],
-        [
-            "-m",
-            "vitrapulse.evaluation",
-            "validate",
-            "--dataset",
-            str(processed),
-            "--checkpoint",
-            str(output / "checkpoint.pt"),
-            "--output",
-            str(output),
-            *config_args,
-        ],
     ]
 
 
 def main():
+    from vitrapulse.tracking import training_tracking_directory
+
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--fixture", action="store_true")
     parser.add_argument("--output", type=Path, default=Path("/kaggle/working"))
@@ -123,6 +113,8 @@ def main():
         parser.error("Choose positive epochs and only one data source")
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=True)
+    tracking_directory = training_tracking_directory(output)
+    tracking_directory.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory() as workspace:
         work = Path(workspace)
         if args.fixture:
@@ -147,7 +139,7 @@ def main():
         env = os.environ.copy()
         if args.fixture:
             env["OMP_NUM_THREADS"] = "1"
-        with (output / "train.jsonl").open("w") as log:
+        with (tracking_directory / "train.jsonl").open("w") as log:
             for command in stages:
                 # Each child uses the package JSON logger. stderr stays on stderr.
                 with subprocess.Popen(

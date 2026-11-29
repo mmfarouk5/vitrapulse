@@ -16,7 +16,6 @@ from vitrapulse.kaggle import prepare
 from vitrapulse.kaggle_runner import synthetic_release
 from vitrapulse.labels import LABEL_ORDER
 from vitrapulse.model import BaselineCNN, ECGDataset
-from vitrapulse.models import model_from_settings
 from vitrapulse.preprocess import build_dataset
 from vitrapulse.train import masked_loss, step
 
@@ -187,7 +186,7 @@ def test_private_kaggle_fixture_runs_the_shipped_script(tmp_path):
         .replace("batch_norm = true", "batch_norm = false")
         .replace("classifier_dropout = 0.3", "classifier_dropout = 0.45")
     )
-    launch = prepare(root, staging, "testowner/fixture-job", 1, config=config)
+    launch = prepare(root, staging, "testowner/fixture-job", 3, config=config)
     meta = json.loads((staging / "kernel-metadata.json").read_text())
     assert meta["is_private"] is True and meta["enable_gpu"] is True
     assert meta["machine_shape"] == "NvidiaTeslaT4"
@@ -195,7 +194,6 @@ def test_private_kaggle_fixture_runs_the_shipped_script(tmp_path):
     assert [cmd[1] for cmd in launch["commands"]] == [
         "vitrapulse.preprocess",
         "vitrapulse.train",
-        "vitrapulse.evaluation",
     ]
     assert set(p.name for p in staging.iterdir()) == {"run.py", "kernel-metadata.json"}
     config.unlink()  # The staged script contains its own copy.
@@ -209,44 +207,51 @@ def test_private_kaggle_fixture_runs_the_shipped_script(tmp_path):
         env=env,
         check=True,
     )
-    settings = json.loads((output / "settings.json").read_text())
-    events = [json.loads(s) for s in (output / "train.jsonl").read_text().splitlines()]
-    assert settings["device"] == "cpu"
-    assert settings["epochs"] == 1
-    assert settings["model_config"]["channels"] == [8, 16, 24, 32]
-    assert settings["model_config"]["classifier_dropout"] == 0.45
+    tracking = tmp_path / "output-tracking"
+    assert {path.name for path in output.iterdir()} == {"bundle.pt"}
+    events = [
+        json.loads(s) for s in (tracking / "train.jsonl").read_text().splitlines()
+    ]
+    restored, frozen = load_bundle(output / "bundle.pt")
     train_events = [r for r in events if r["logger"] == "vitrapulse.train"]
     assert train_events and all(
-        r["correlation_id"] == r["mlflow_run_id"] == settings["run_id"]
+        r["correlation_id"] == r["mlflow_run_id"] == frozen["run_id"]
         for r in train_events
     )
-    assert (
-        "seed=17" in train_events[0]["message"]
-        and "masked_bce=" in train_events[-1]["message"]
+    assert train_events[-1]["message"].startswith(
+        f"Selected epoch {frozen['best_epoch']} "
     )
-    restored, frozen = load_bundle(output / "bundle.pt")
     assert frozen["code_revision"] == launch["code_revision"]
-    assert frozen["model_config"] == settings["model_config"]
+    assert frozen["model_config"]["channels"] == [8, 16, 24, 32]
+    assert frozen["model_config"]["classifier_dropout"] == 0.45
     assert not any(
         isinstance(layer, torch.nn.BatchNorm1d) for layer in restored.modules()
     )
-    state = torch.load(output / "checkpoint.pt", weights_only=True)
-    checkpoint = model_from_settings(state["settings"]).eval()
-    checkpoint.load_state_dict(state["weights"])
-    signal = torch.randn(1, 12, 1000)
-    torch.testing.assert_close(restored(signal).sigmoid(), checkpoint(signal).sigmoid())
-    report = json.loads((output / "validation.json").read_text())
+    client = MlflowClient(tracking_uri=f"sqlite:///{tracking / 'mlflow/tracking.db'}")
+    report = json.loads(
+        Path(
+            client.download_artifacts(frozen["validation_run_id"], "validation.json")
+        ).read_text()
+    )
     assert (
         report["split"] == "validation" and frozen["thresholds"] == report["thresholds"]
     )
-    assert not (output / "test.json").exists()
     validation_event = next(r for r in events if r["logger"] == "vitrapulse.evaluation")
     assert validation_event["mlflow_run_id"] == report["mlflow_run_id"]
-    client = MlflowClient(tracking_uri=f"sqlite:///{output / 'mlflow/tracking.db'}")
-    training = client.get_run(settings["mlflow_run_id"])
+    training = client.get_run(frozen["mlflow_run_id"])
     validation = client.get_run(report["mlflow_run_id"])
     assert training.info.status == validation.info.status == "FINISHED"
     assert training.data.metrics["masked_bce"] > 0
+    assert f"seed={training.data.params['seed']} " in train_events[0]["message"]
+    assert training.data.params["device"] == "cpu"
+    assert training.data.params["epochs"] == "3"
+    history = client.get_metric_history(
+        training.info.run_id, frozen["selection_metric"]
+    )
+    assert sorted(metric.step for metric in history) == [1, 2, 3]
+    winner = min(history, key=lambda metric: (metric.value, metric.step))
+    assert frozen["best_epoch"] == winner.step
+    assert frozen["best_validation_masked_bce"] == winner.value
     assert training.data.params["model.classifier_dropout"] == "0.45"
     assert validation.data.tags["training_run_id"] == training.info.run_id
     assert validation.data.metrics["macro_auroc"] == report["macro"]["auroc"]["value"]

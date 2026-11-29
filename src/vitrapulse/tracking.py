@@ -15,6 +15,11 @@ from vitrapulse.preprocess import PREPROCESSING_VERSION
 SPLIT_POLICY = "PTB-XL patient-disjoint strat_fold: train 1-8, validation 9, test 10"
 
 
+def training_tracking_directory(output: Path) -> Path:
+    output = output.resolve()
+    return output.with_name(f"{output.name}-tracking")
+
+
 def _client(output: Path, tracking_uri: str | None) -> tuple[MlflowClient, str | None]:
     uri = tracking_uri or os.getenv("MLFLOW_TRACKING_URI")
     if not uri:
