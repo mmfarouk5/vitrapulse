@@ -9,6 +9,8 @@ import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from vitrapulse.preprocess import DEFAULT_OUTPUT
+
 
 def synthetic_release(root: Path) -> None:
     import numpy as np
@@ -64,7 +66,17 @@ def synthetic_release(root: Path) -> None:
             )
 
 
-def commands(raw, processed, output, *, fixture, revision, epochs=None, config=None):
+def commands(
+    raw,
+    processed,
+    output,
+    *,
+    fixture,
+    revision,
+    epochs=None,
+    config=None,
+    preprocess_only=False,
+):
     prep = [
         "-m",
         "vitrapulse.preprocess",
@@ -75,6 +87,8 @@ def commands(raw, processed, output, *, fixture, revision, epochs=None, config=N
     ]
     if fixture:
         prep.append("--fixture")
+    if preprocess_only:
+        return [prep]
     config_args = ["--config", str(config)] if config is not None else []
     epoch_args = ["--epochs", str(epochs)] if epochs is not None else []
     return [
@@ -106,15 +120,16 @@ def main():
     parser.add_argument("--code-revision", required=True)
     parser.add_argument("--epochs", type=int)
     parser.add_argument("--config", type=Path)
+    parser.add_argument("--preprocess-only", action="store_true")
     args = parser.parse_args()
     if (args.epochs is not None and args.epochs < 1) or (
         args.fixture and args.dataset_root
     ):
         parser.error("Choose positive epochs and only one data source")
+    if args.preprocess_only and (args.epochs is not None or args.config is not None):
+        parser.error("Preprocessing only does not accept epochs or a training config")
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=True)
-    tracking_directory = output / "tracking"
-    tracking_directory.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory() as workspace:
         work = Path(workspace)
         if args.fixture:
@@ -129,13 +144,23 @@ def main():
             raw = databases[0].parent
         stages = commands(
             raw,
-            work / "processed",
+            output / DEFAULT_OUTPUT.name
+            if args.preprocess_only
+            else work / "processed",
             output,
             fixture=args.fixture,
             revision=args.code_revision,
             epochs=args.epochs,
             config=args.config.resolve() if args.config else None,
+            preprocess_only=args.preprocess_only,
         )
+        if args.preprocess_only:
+            if subprocess.call([sys.executable, *stages[0]]):
+                raise SystemExit("Failed job stage: vitrapulse.preprocess")
+            return
+
+        tracking_directory = output / "tracking"
+        tracking_directory.mkdir(parents=True, exist_ok=True)
         env = os.environ.copy()
         if args.fixture:
             env["OMP_NUM_THREADS"] = "1"

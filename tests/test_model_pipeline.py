@@ -255,6 +255,36 @@ def test_private_kaggle_fixture_runs_the_shipped_script(tmp_path):
     }
 
 
+def test_private_kaggle_preprocessing_job_keeps_dataset_as_output(tmp_path):
+    root = Path(__file__).resolve().parents[1]
+    staging = tmp_path / "job"
+    launch = prepare(root, staging, "testowner/prepare-ptbxl", preprocess_only=True)
+    assert launch["commands"] == [
+        [
+            "-m",
+            "vitrapulse.preprocess",
+            "--dataset-root",
+            "<mounted-release>",
+            "--output-dir",
+            "/kaggle/working/100hz-v2",
+        ]
+    ]
+    output = tmp_path / "output"
+    subprocess.run(
+        [sys.executable, staging / "run.py", "--fixture", "--output", output],
+        cwd=tmp_path,
+        check=True,
+    )
+    dataset_dir = output / "100hz-v2"
+    assert list(output.iterdir()) == [dataset_dir]
+    assert {path.name for path in dataset_dir.iterdir()} == {
+        "manifest.json",
+        "index.jsonl",
+        "signals.f32",
+    }
+    assert len(ECGDataset(dataset_dir, "train", require_complete_labels=True)) == 2
+
+
 def test_frozen_evaluation_on_synthetic_test_split(tmp_path):
     from vitrapulse.evaluation import held_out
 

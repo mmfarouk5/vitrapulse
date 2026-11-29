@@ -11,6 +11,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 from vitrapulse.experiment import load_experiment
 from vitrapulse.kaggle_runner import commands
+from vitrapulse.preprocess import DEFAULT_OUTPUT
 
 DATASET = "prinintya/ptbxl-103"
 MODULES = (
@@ -44,6 +45,7 @@ from zipfile import ZipFile
 
 REVISION = {revision!r}
 EPOCHS = {epochs!r}
+PREPROCESS_ONLY = {preprocess_only!r}
 SOURCE = {source!r}
 
 if __name__ == "__main__":
@@ -67,6 +69,8 @@ if __name__ == "__main__":
             subprocess.run([uv, "sync", "--locked", "--no-dev", "--group", "training", "--python", python], cwd=project, env=env, check=True)
             executable = str(project / ".venv/bin/python")
         options = []
+        if PREPROCESS_ONLY:
+            options.append("--preprocess-only")
         if EPOCHS is not None:
             options.extend(["--epochs", str(EPOCHS)])
         config = project / "experiment.toml"
@@ -83,11 +87,16 @@ def prepare(
     epochs: int | None = None,
     *,
     config: Path | None = None,
+    preprocess_only: bool = False,
 ) -> dict:
     if not re.fullmatch(r"[a-z0-9][a-z0-9-]*/[a-z0-9]+(?:-[a-z0-9]+)*", job_id):
         raise ValueError("Expected a Kaggle job ID in owner/kernel-slug form")
     if epochs is not None and epochs < 1:
         raise ValueError("Epochs must be positive")
+    if preprocess_only and (epochs is not None or config is not None):
+        raise ValueError(
+            "Preprocessing only does not accept epochs or a training config"
+        )
     load_experiment(config)
     slug = job_id.split("/")[1]
     revision = subprocess.check_output(
@@ -115,7 +124,7 @@ def prepare(
         _LAUNCHER.format(
             revision=revision,
             epochs=epochs,
-            config=Path("<staged-config>") if config is not None else None,
+            preprocess_only=preprocess_only,
             source=base64.b85encode(payload.getvalue()).decode("ascii"),
         )
     )
@@ -136,17 +145,21 @@ def prepare(
     (destination / "kernel-metadata.json").write_text(
         json.dumps(metadata, indent=2) + "\n"
     )
+    output = Path("/kaggle/working")
     return {
         "files": [script, "kernel-metadata.json"],
         "kernel": metadata,
         "code_revision": revision,
         "commands": commands(
             "<mounted-release>",
-            "<temporary-processed>",
-            Path("/kaggle/working"),
+            output / DEFAULT_OUTPUT.name
+            if preprocess_only
+            else "<temporary-processed>",
+            output,
             fixture=False,
             revision=revision,
             epochs=epochs,
+            preprocess_only=preprocess_only,
         ),
     }
 
@@ -163,6 +176,11 @@ def main():
     parser.add_argument("--epochs", type=int, help="Override configured epochs")
     parser.add_argument("--config", type=Path, help="TOML experiment settings to embed")
     parser.add_argument(
+        "--preprocess-only",
+        action="store_true",
+        help="Save the prepared dataset as Kaggle job output",
+    )
+    parser.add_argument(
         "--project",
         type=Path,
         default=Path.cwd(),
@@ -178,6 +196,7 @@ def main():
                     args.job_id,
                     args.epochs,
                     config=args.config,
+                    preprocess_only=args.preprocess_only,
                 ),
                 indent=2,
             )
