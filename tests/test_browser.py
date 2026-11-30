@@ -183,7 +183,7 @@ def upload(page: Page, files: list[Path]) -> str:
     expect(reviewer).to_be_enabled()
     if not reviewer.input_value():
         select_assigned_doctor(page)
-    page.get_by_label("Recording files").set_input_files(files)
+    page.get_by_label("Choose files").set_input_files(files)
     page.get_by_role("button", name="Upload recording").click()
     expect(page.get_by_role("heading", name="Received", exact=True)).to_be_visible()
     return parse_qs(urlsplit(page.url).query)["recording"][0]
@@ -212,7 +212,7 @@ def test_patient_must_select_reviewing_doctor(live_workflow, browser):
     submit = patient.get_by_role("button", name="Upload recording")
     expect(reviewer).to_be_enabled()
     expect(reviewer).to_have_value("")
-    patient.get_by_label("Recording files").set_input_files(live_workflow["files"])
+    patient.get_by_label("Choose files").set_input_files(live_workflow["files"])
     expect(submit).to_be_disabled()
     select_assigned_doctor(patient)
     expect(submit).to_be_enabled()
@@ -235,6 +235,45 @@ def test_patient_must_select_reviewing_doctor(live_workflow, browser):
     expect(submit).to_be_disabled()
     select_assigned_doctor(patient)
     upload(patient, live_workflow["files"])
+
+
+def test_patient_toolbar_and_file_picker(live_workflow, browser):
+    patient = sign_in(browser, live_workflow, "patient")
+    toolbar = patient.get_by_role("navigation", name="Workspace navigation")
+    records = toolbar.get_by_role("button", name="Records")
+    upload_ecg = toolbar.get_by_role("button", name="Upload ECG")
+    history = patient.get_by_role("region", name="Recording history")
+    upload_card = patient.get_by_role("region", name="Upload an ECG")
+    picker = upload_card.get_by_label("Choose files")
+
+    for width in (1280, 390):
+        patient.set_viewport_size({"width": width, "height": 700})
+        records.click()
+        expect(records).to_have_attribute("aria-current", "location")
+        expect(history).to_have_attribute("data-nav-current", "")
+        expect(history).to_be_focused()
+        expect(history).to_be_in_viewport()
+        upload_ecg.click()
+        expect(upload_ecg).to_have_attribute("aria-current", "location")
+        expect(upload_card).to_have_attribute("data-nav-current", "")
+        expect(picker).to_be_focused()
+        expect(picker).to_be_in_viewport()
+
+    with patient.expect_file_chooser() as chooser:
+        picker.click()
+    chooser.value.set_files(live_workflow["files"])
+    filenames = upload_card.get_by_role("list", name="Selected files")
+    expect(filenames.get_by_role("listitem")).to_have_text(
+        ["synthetic.hea", "synthetic.dat"]
+    )
+    records.click()
+    upload_ecg.click()
+    expect(filenames.get_by_role("listitem")).to_have_count(2)
+
+    patient.get_by_role("button", name="Settings").click()
+    expect(patient.get_by_role("heading", name="Settings")).to_be_visible()
+    upload_ecg.click()
+    expect(picker).to_be_focused()
 
 
 def test_patient_selects_reviewer_and_doctor_hides_signed_reports(
@@ -299,11 +338,6 @@ def test_patient_selects_reviewer_and_doctor_hides_signed_reports(
 def test_browser_release_with_original_and_explanation(live_workflow, browser):
     patient = sign_in(browser, live_workflow, "patient")
     doctor = sign_in(browser, live_workflow, "doctor")
-    patient_nav = patient.get_by_role("navigation", name="Workspace navigation")
-    patient_nav.get_by_role("button", name="Records").click()
-    expect(patient.get_by_role("region", name="Recording history")).to_be_focused()
-    patient_nav.get_by_role("button", name="Upload ECG").click()
-    expect(patient.get_by_label("Recording files")).to_be_focused()
     patient_packets = []
 
     def capture(response):
@@ -450,9 +484,11 @@ def test_browser_release_with_original_and_explanation(live_workflow, browser):
 def test_browser_repeat_and_assigned_queue(live_workflow, browser, repeat_area):
     patient = sign_in(browser, live_workflow, "patient")
     select_assigned_doctor(patient)
-    patient.get_by_label("Recording files").set_input_files(live_workflow["files"][0])
-    patient.get_by_role("button", name="Upload recording").click()
+    submit = patient.get_by_role("button", name="Upload recording")
+    expect(submit).to_be_disabled()
+    patient.get_by_label("Choose files").set_input_files(live_workflow["files"][0])
     expect(patient.get_by_role("alert")).to_contain_text("Choose both")
+    expect(submit).to_be_disabled()
     recording = upload(patient, live_workflow["files"])
     live_workflow["work"](paused=True)
     doctor = sign_in(browser, live_workflow, "doctor")
@@ -488,17 +524,15 @@ def test_browser_repeat_and_assigned_queue(live_workflow, browser, repeat_area):
     patient.once("dialog", lambda dialog: dialog.dismiss())
     repeat.click()
     expect(repeat).to_be_enabled()
-    patient.get_by_label("Recording files").set_input_files(live_workflow["files"])
+    patient.get_by_label("Choose files").set_input_files(live_workflow["files"])
     patient.once("dialog", lambda dialog: dialog.accept())
     repeat.click()
     expect(patient.get_by_text("No recordings yet.")).to_be_visible()
-    expect(patient.get_by_label("Recording files")).to_be_focused()
-    expect(patient.get_by_label("Recording files")).to_be_in_viewport()
+    expect(patient.get_by_label("Choose files")).to_be_focused()
+    expect(patient.get_by_label("Choose files")).to_be_in_viewport()
     assert patient.evaluate("window.repeatPickerOpened")
     assert (
-        patient.get_by_label("Recording files").evaluate(
-            "(input) => input.files.length"
-        )
+        patient.get_by_label("Choose files").evaluate("(input) => input.files.length")
         == 0
     )
     doctor.get_by_role("button", name="Refresh").click()

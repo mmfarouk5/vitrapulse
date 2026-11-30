@@ -227,7 +227,16 @@ async function navigate(id, intent, view) {
 function focusWorkspaceSection(id) {
   const section = workspace.querySelector('#' + id);
   if (!section) return;
-  section.focus({preventScroll: true});
+  if (user.role === 'patient') {
+    workspace.querySelector('[data-nav-current]')?.removeAttribute('data-nav-current');
+    section.setAttribute('data-nav-current', '');
+    for (const button of [listButton, taskButton]) {
+      if (button.dataset.section === id) button.setAttribute('aria-current', 'location');
+      else button.removeAttribute('aria-current');
+    }
+  }
+  const focus = section.querySelector('#pair:enabled') || section;
+  focus.focus({preventScroll: true});
   section.scrollIntoView({block: 'start'});
 }
 
@@ -246,12 +255,14 @@ async function showWorkspace(intent) {
   settings.hidden = false;
   showAccountName();
   const inSettings = params.get('view') === 'settings';
-  workspaceNav.hidden = false;
+  workspaceNav.hidden = !inSettings;
   listButton.textContent = doctor ? 'Queue' : 'Records';
   taskButton.textContent = doctor ? 'Recording review' : 'Upload ECG';
   const listSection = doctor ? 'assigned-queue' : 'recording-status';
-  const taskSection = doctor ? 'case' : 'pair';
+  const taskSection = doctor ? 'case' : 'upload-ecg';
   for (const [button, target] of [[listButton, listSection], [taskButton, taskSection]]) {
+    button.dataset.section = target;
+    button.removeAttribute('aria-current');
     button.onclick = () => inSettings ? navigate(id, target) : focusWorkspaceSection(target);
   }
   if (inSettings) settings.setAttribute('aria-current', 'page');
@@ -277,11 +288,15 @@ async function showWorkspace(intent) {
   try {
     const module = doctor ? await import('./doctor.js') : await import('./patient.js');
     if (signal.aborted) return;
-    await module.render({
+    const rendering = module.render({
       root: workspace, id, user, signal, navigate, intent, setLeaveGuard: guard => { mayLeave = guard; },
       api: (path, options = {}) => request(path, {...options, signal}),
     });
-    if (!signal.aborted && [listSection, taskSection].includes(intent)) focusWorkspaceSection(intent);
+    workspaceNav.hidden = false;
+    const jump = [listSection, taskSection].includes(intent);
+    if (!doctor && jump) focusWorkspaceSection(intent);
+    await rendering;
+    if (doctor && jump && !signal.aborted) focusWorkspaceSection(intent);
   } catch (error) {
     if (!signal.aborted) {
       const notice = document.createElement('p');
