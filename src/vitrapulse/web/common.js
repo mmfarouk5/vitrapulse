@@ -23,9 +23,19 @@ export function recordingList(container, records, activeId, navigate, rowAction)
     link.href = '/?recording=' + encodeURIComponent(record.id);
     const status = node('strong', record.status, 'status');
     status.dataset.state = record.status;
-    link.append(status);
-    if (record.created_at) link.append(node('span', new Date(record.created_at).toLocaleString(), 'muted'));
-    link.append(node('span', 'ECG ' + record.id, 'identifier'));
+    if (rowAction) {
+      const symbol = node('span', undefined, 'record-symbol');
+      symbol.setAttribute('aria-hidden', 'true');
+      link.append(symbol);
+    }
+    const copy = node('span', undefined, 'record-copy');
+    copy.append(node('strong', 'ECG ' + record.id, 'identifier'));
+    if (record.created_at) {
+      const date = node('time', new Date(record.created_at).toLocaleString(), 'record-date');
+      date.dateTime = record.created_at;
+      copy.append(date);
+    }
+    link.append(copy, status);
     const row = node('div', undefined, 'record-row');
     if (record.id === activeId) link.setAttribute('aria-current', 'page');
     link.onclick = (event) => {
@@ -35,7 +45,11 @@ export function recordingList(container, records, activeId, navigate, rowAction)
     };
     row.append(link);
     const extra = rowAction?.(record);
-    if (extra) row.append(extra);
+    if (extra) {
+      const actions = node('div', undefined, 'record-actions');
+      actions.append(extra);
+      row.append(actions);
+    }
     container.append(row);
   }
 }

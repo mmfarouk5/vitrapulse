@@ -38,11 +38,13 @@ export function waveformViewer(container, leads, signal) {
     const cap = node('figcaption');
     const unit = lead.unit || 'unknown units';
     const skew = lead.skew_samples ? ' · skew ' + lead.skew_samples + ' samples' : '';
-    cap.append(node('strong', lead.name), node('span', lead.rate_hz + ' Hz · ' + unit + skew));
+    const label = node('strong', lead.name);
+    const metadata = node('span', lead.rate_hz + ' Hz · ' + unit + skew);
     const canvas = node('canvas');
     canvas.setAttribute('role', 'img');
     canvas.setAttribute('aria-label', 'Original lead ' + lead.name + ', ' + lead.rate_hz + ' Hz, ' + unit);
     const expand = node('button', 'Expand');
+    expand.type = 'button';
     expand.className = 'expand';
     expand.setAttribute('aria-label', 'Expand lead ' + lead.name);
     let previousScroll;
@@ -56,7 +58,8 @@ export function waveformViewer(container, leads, signal) {
       if (focused) container.scrollIntoView({block: 'start'});
       else window.scrollTo(0, previousScroll);
     };
-    figure.append(cap, canvas, expand);
+    cap.append(label, expand, metadata);
+    figure.append(cap, canvas);
     container.querySelector('.waves').append(figure);
     return canvas;
   });
@@ -101,6 +104,18 @@ export function waveformViewer(container, leads, signal) {
       const xOf = index => (index / lead.rate_hz - start) * width / windowSize;
       ctx.fillStyle = color('--wave-paper');
       ctx.fillRect(0, 0, width, height);
+      ctx.strokeStyle = color('--wave-grid-minor');
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (let i = 1; i < 25; ++i) {
+        ctx.moveTo(i * width / 25, 0);
+        ctx.lineTo(i * width / 25, height);
+      }
+      for (let i = 1; i < 20; ++i) {
+        ctx.moveTo(0, i * height / 20);
+        ctx.lineTo(width, i * height / 20);
+      }
+      ctx.stroke();
       ctx.strokeStyle = color('--wave-grid');
       ctx.lineWidth = 1;
       ctx.beginPath();

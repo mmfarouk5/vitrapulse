@@ -4,15 +4,19 @@ export async function render({root, api, id, navigate, signal, intent}) {
   root.innerHTML = `
     <header class="workspace-hero">
       <h1>My recordings</h1>
-      <p>Upload an ECG, follow its review and read your signed report.</p>
+      <p>Send a recording to your doctor and follow its progress.</p>
     </header>
     <div class="patient-columns">
       <section class="panel upload-panel">
         <h2>Upload an ECG</h2>
-        <p class="muted" id="requirements">Choose the WFDB header (.hea) and signal (.dat) from the same recording. Each file can be up to 8 MiB.</p>
+        <p class="muted" id="requirements">Use paired WFDB files from the same recording. Each file can be up to 8 MiB.</p>
         <form id="upload">
-          <label for="pair">Recording files</label>
-          <input class="file-picker" type="file" multiple accept=".hea,.dat" id="pair" aria-describedby="requirements pair-error">
+          <div class="upload-drop">
+            <span class="upload-icon" aria-hidden="true">↑</span>
+            <label for="pair">Recording files</label>
+            <p id="file-types">One .hea header and one .dat signal file</p>
+            <input class="file-picker" type="file" multiple accept=".hea,.dat" id="pair" aria-describedby="requirements file-types pair-error">
+          </div>
           <label for="reviewer">Reviewing doctor</label>
           <select id="reviewer" aria-describedby="reviewer-status" required disabled>
             <option value="">Loading doctors…</option>
@@ -22,8 +26,8 @@ export async function render({root, api, id, navigate, signal, intent}) {
           <p id="pair-error" class="notice" role="alert"></p>
         </form>
       </section>
-      <section class="panel">
-        <div class="section-title"><h2>Recording status</h2><button type="button" id="refresh" class="quiet">Refresh</button></div>
+      <section class="panel" id="recording-status" aria-labelledby="recording-history-title" tabindex="-1">
+        <div class="section-title"><h2 id="recording-history-title">Recording history</h2><button type="button" id="refresh" class="quiet">Refresh</button></div>
         <div id="detail" aria-live="polite"></div>
         <div id="records"></div>
       </section>

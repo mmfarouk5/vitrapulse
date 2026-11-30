@@ -299,6 +299,11 @@ def test_patient_selects_reviewer_and_doctor_hides_signed_reports(
 def test_browser_release_with_original_and_explanation(live_workflow, browser):
     patient = sign_in(browser, live_workflow, "patient")
     doctor = sign_in(browser, live_workflow, "doctor")
+    patient_nav = patient.get_by_role("navigation", name="Workspace navigation")
+    patient_nav.get_by_role("button", name="Records").click()
+    expect(patient.get_by_role("region", name="Recording history")).to_be_focused()
+    patient_nav.get_by_role("button", name="Upload ECG").click()
+    expect(patient.get_by_label("Recording files")).to_be_focused()
     patient_packets = []
 
     def capture(response):
@@ -320,9 +325,18 @@ def test_browser_release_with_original_and_explanation(live_workflow, browser):
         ).to_be_visible()
     expect(doctor.locator("figcaption").first).to_contain_text("100 Hz")
     doctor.set_viewport_size({"width": 1440, "height": 900})
-    doctor.get_by_role("button", name="Side-by-side findings").click()
-    expect(doctor.locator("#case")).to_have_class("split")
+    panels = doctor.locator(".review-panels")
+    wave, report = panels.locator(":scope > *").all()
+    assert wave.bounding_box()["x"] < report.bounding_box()["x"]
+    stack = doctor.get_by_role("button", name="Stack findings")
+    stack.click()
+    expect(stack).to_have_attribute("aria-pressed", "true")
+    assert wave.bounding_box()["x"] == report.bounding_box()["x"]
+    stack.click()
+    expect(stack).to_have_attribute("aria-pressed", "false")
     doctor.set_viewport_size({"width": 390, "height": 844})
+    expect(stack).to_be_hidden()
+    assert wave.bounding_box()["x"] == report.bounding_box()["x"]
     doctor.get_by_role("button", name="Expand lead V6", exact=True).click()
     expect(doctor.get_by_role("img")).to_have_count(1)
     doctor.get_by_role("button", name="Return to all leads").click()

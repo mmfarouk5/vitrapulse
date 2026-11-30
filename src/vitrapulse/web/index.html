@@ -10,9 +10,16 @@
 <body>
   <header class="bar">
     <div class="bar-inner">
-      <a class="brand" href="/" aria-label="VitraPulse home"><span class="brand-mark" aria-hidden="true">∿</span>VitraPulse</a>
+      <a class="brand" href="/" aria-label="VitraPulse home"><span class="brand-mark" aria-hidden="true"></span>VitraPulse</a>
+      <nav class="workspace-nav" aria-label="Workspace navigation" hidden>
+        <button id="workspace-list" type="button"></button>
+        <button id="workspace-task" type="button"></button>
+      </nav>
+      <div id="identity" class="identity" hidden>
+        <span id="account-avatar" class="account-avatar" aria-hidden="true"></span>
+        <div><span id="account-name" hidden></span><span id="role"></span></div>
+      </div>
       <div class="account">
-        <span id="account-name" hidden></span><span id="role" hidden></span>
         <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Switch to dark mode" aria-pressed="false"><span aria-hidden="true" id="theme-icon">☾</span><span id="theme-text">Dark mode</span></button>
         <button id="settings" class="quiet" type="button" hidden>Settings</button>
         <button id="logout" class="quiet" type="button" hidden>Sign out</button>

@@ -6,7 +6,12 @@ const workspace = document.querySelector('#workspace');
 const roleLabel = document.querySelector('#role');
 const logout = document.querySelector('#logout');
 const settings = document.querySelector('#settings');
+const workspaceNav = document.querySelector('.workspace-nav');
+const listButton = document.querySelector('#workspace-list');
+const taskButton = document.querySelector('#workspace-task');
+const identity = document.querySelector('#identity');
 const accountName = document.querySelector('#account-name');
+const accountAvatar = document.querySelector('#account-avatar');
 const accountError = document.querySelector('#account-error');
 const tokenKey = 'vitrapulse.session';
 let controller;
@@ -19,8 +24,8 @@ let restoringHistory = false;
 function clearSession() {
   sessionStorage.removeItem(tokenKey);
   user = null;
-  roleLabel.textContent = '';
-  roleLabel.hidden = true;
+  identity.hidden = true;
+  workspaceNav.hidden = true;
   logout.hidden = true;
   settings.hidden = true;
   settings.removeAttribute('aria-current');
@@ -75,7 +80,7 @@ function login(message = '', registering = false, email = '', success = false) {
   workspace.innerHTML = `
     <div class="auth-layout">
       <div class="auth-art"></div>
-      <section class="login" aria-labelledby="auth-title">
+      <section class="panel login" aria-labelledby="auth-title">
         <h1 id="auth-title">${title}</h1>
         <p class="muted auth-intro">${registering ? 'Choose the workspace you need.' : 'Open your patient or doctor workspace.'}</p>
         <form id="email-form" class="auth-form">
@@ -219,6 +224,13 @@ async function navigate(id, intent, view) {
   return showWorkspace(intent);
 }
 
+function focusWorkspaceSection(id) {
+  const section = workspace.querySelector('#' + id);
+  if (!section) return;
+  section.focus({preventScroll: true});
+  section.scrollIntoView({block: 'start'});
+}
+
 async function showWorkspace(intent) {
   const signal = nextView();
   const params = new URL(location.href).searchParams;
@@ -230,10 +242,18 @@ async function showWorkspace(intent) {
     return;
   }
   roleLabel.textContent = doctor ? 'Doctor workspace' : 'Patient workspace';
-  roleLabel.hidden = false;
+  identity.hidden = false;
   settings.hidden = false;
   showAccountName();
   const inSettings = params.get('view') === 'settings';
+  workspaceNav.hidden = false;
+  listButton.textContent = doctor ? 'Queue' : 'Records';
+  taskButton.textContent = doctor ? 'Recording review' : 'Upload ECG';
+  const listSection = doctor ? 'assigned-queue' : 'recording-status';
+  const taskSection = doctor ? 'case' : 'pair';
+  for (const [button, target] of [[listButton, listSection], [taskButton, taskSection]]) {
+    button.onclick = () => inSettings ? navigate(id, target) : focusWorkspaceSection(target);
+  }
   if (inSettings) settings.setAttribute('aria-current', 'page');
   else settings.removeAttribute('aria-current');
   workspace.className = doctor ? 'doctor-workspace' : 'patient-workspace';
@@ -261,6 +281,7 @@ async function showWorkspace(intent) {
       root: workspace, id, user, signal, navigate, intent, setLeaveGuard: guard => { mayLeave = guard; },
       api: (path, options = {}) => request(path, {...options, signal}),
     });
+    if (!signal.aborted && [listSection, taskSection].includes(intent)) focusWorkspaceSection(intent);
   } catch (error) {
     if (!signal.aborted) {
       const notice = document.createElement('p');
@@ -276,6 +297,8 @@ function showAccountName() {
   accountName.textContent = user.name || '';
   accountName.hidden = !user.name;
   accountName.title = user.name || '';
+  accountAvatar.textContent = (user.name || user.role).trim().split(/\s+/).slice(0, 2)
+    .map(name => Array.from(name)[0]).join('').toUpperCase();
 }
 
 settings.onclick = () => {

@@ -9,7 +9,11 @@ function renderScores(container, scores, explain) {
   const table = node('table');
   table.createCaption().textContent = 'Model scores';
   const header = table.createTHead().insertRow();
-  for (const text of ['Target', 'Score', 'Threshold', 'Explanation']) header.append(node('th', text));
+  for (const text of ['Target', 'Score', 'Threshold', 'Overlay']) {
+    const column = node('th', text);
+    column.scope = 'col';
+    header.append(column);
+  }
   const body = table.createTBody();
   for (const [i, target] of scores.labels.entries()) {
     const row = body.insertRow();
@@ -32,18 +36,17 @@ function renderScores(container, scores, explain) {
 
 export async function render({root, api, id, user, navigate, signal, setLeaveGuard}) {
   root.innerHTML = `
-    <header class="workspace-hero">
-      <h1>Assigned recordings</h1>
-      <p>Review original ECGs, document findings and release signed reports.</p>
-    </header>
     <div class="doctor-columns">
-      <nav class="panel queue" aria-label="Assigned case queue">
-        <div class="section-title"><h2>Queue</h2><button type="button" class="quiet" id="reload">Refresh</button></div>
-        <label class="filter"><input type="checkbox" id="waiting"> Waiting for doctor (<span id="count">0</span>)</label>
-        <label class="filter"><input type="checkbox" id="hide-signed"> Hide signed reports</label>
-        <div id="cases"></div>
+      <nav class="queue" id="assigned-queue" aria-labelledby="queue-title" tabindex="-1">
+        <div class="section-title"><h1 id="queue-title">Assigned recordings</h1><span id="queue-total" class="queue-count"></span></div>
+        <div class="queue-filters">
+          <label class="filter"><input type="checkbox" id="waiting"> Waiting for doctor (<span id="count">0</span>)</label>
+          <label class="filter"><input type="checkbox" id="hide-signed"> Hide signed reports</label>
+          <button type="button" class="quiet" id="reload">Refresh</button>
+        </div>
+        <div id="cases" class="queue-items"></div>
       </nav>
-      <div id="case" aria-label="Recording review"></div>
+      <section id="case" aria-label="Recording review" tabindex="-1"></section>
     </div>`;
   let queue = [];
   const filter = root.querySelector('#waiting');
@@ -57,6 +60,9 @@ export async function render({root, api, id, user, navigate, signal, setLeaveGua
     const cases = root.querySelector('#cases');
     const visible = filter.checked ? waiting :
       hideSigned.checked ? queue.filter(record => record.status !== 'Report ready') : queue;
+    const total = root.querySelector('#queue-total');
+    total.textContent = visible.length;
+    total.setAttribute('aria-label', visible.length + ' recordings shown');
     recordingList(cases, visible, id, navigate);
     if (filter.checked && !visible.length) cases.textContent = 'No recordings waiting for a doctor.';
     else if (hideSigned.checked && !visible.length && queue.length) cases.textContent = 'No unsigned recordings.';
@@ -83,46 +89,67 @@ export async function render({root, api, id, user, navigate, signal, setLeaveGua
   if (signal.aborted) return;
   const panel = root.querySelector('#case');
   if (!id) {
-    panel.innerHTML = `<section class="panel case-empty">
-      <span aria-hidden="true" class="brand-mark">∿</span>
+    panel.innerHTML = `<header class="case-heading">
       <h2>Recording review</h2>
       <p class="muted">Select an assigned recording to review.</p>
-    </section>`;
+    </header>`;
     return;
   }
   const path = '/recordings/' + encodeURIComponent(id);
   const record = await api(path);
   if (signal.aborted) return;
   panel.innerHTML = `
-    <nav class="jump" aria-label="Review sections"><button data-section="wave">Waveform</button><button data-section="model">Model review</button><button data-section="report">Report</button><button id="split" aria-pressed="false">Side-by-side findings</button></nav>
-    <section class="panel" id="wave-section">
-      <div class="section-title"><h2>Original waveform</h2><span class="status" id="case-status"></span></div>
-      <p class="identifier muted" id="case-id"></p>
-      <p id="quality" class="quality"></p>
-      <div id="overlay-status" aria-live="polite"></div><div id="viewer"></div>
-    </section>
-    <section class="panel" id="model-section">
-      <div class="section-title"><h2>Model review</h2><button id="scores" type="button" class="quiet">Show scores</button></div>
-      <div id="score-data"></div>
-      <p id="model-message" role="status"></p>
-    </section>
-    <section class="panel" id="report-section">
-      <h2>Report</h2>
-      <label for="findings">Findings</label>
-      <span id="save-state" role="status"></span><textarea rows="5" id="findings"></textarea>
-      <div class="actions">
-        <button id="release" type="button" class="primary">Sign and release</button>
-        <button id="draft" type="button" class="quiet">Save draft</button>
-        <button id="repeat" type="button" class="quiet">Request repeat ECG</button>
+    <header class="case-heading">
+      <h2 id="case-id"></h2>
+      <div class="actions"><span class="status" id="case-status"></span></div>
+    </header>
+    <nav class="jump" aria-label="Review sections">
+      <button type="button" data-section="wave">Waveform</button><button type="button" data-section="model">Model review</button><button type="button" data-section="report">Report</button>
+      <button type="button" id="stack-findings" aria-pressed="false">Stack findings</button>
+    </nav>
+    <div class="review-panels">
+      <section class="panel wave-panel" id="wave-section" tabindex="-1">
+        <div class="wave-heading">
+          <h2>Original waveform</h2>
+          <p id="quality" class="quality"></p>
+          <div id="overlay-status" aria-live="polite"></div>
+        </div>
+        <div id="viewer"></div>
+      </section>
+      <div class="panel review-panel">
+        <section id="report-section" tabindex="-1">
+          <h2>Report</h2>
+          <label for="findings">Findings</label>
+          <textarea rows="5" id="findings"></textarea><span id="save-state" role="status"></span>
+          <div class="actions">
+            <button id="release" type="button" class="primary">Sign and release</button>
+            <button id="draft" type="button" class="quiet">Save draft</button>
+            <button id="repeat" type="button" class="quiet">Request repeat ECG</button>
+          </div>
+          <p id="review-message" role="status"></p>
+        </section>
+        <section id="model-section" tabindex="-1">
+          <div class="section-title"><h2>Model review</h2><button id="scores" type="button" class="quiet" aria-expanded="false" aria-controls="score-data">Show scores</button></div>
+          <div id="score-data"></div>
+          <p id="model-message" role="status"></p>
+        </section>
       </div>
-      <p id="review-message" role="status"></p>
-    </section>`;
+    </div>`;
   for (const button of panel.querySelectorAll('[data-section]')) {
-    button.onclick = () => panel.querySelector('#' + button.dataset.section + '-section').scrollIntoView();
+    button.onclick = () => {
+      const section = panel.querySelector('#' + button.dataset.section + '-section');
+      section.focus({preventScroll: true});
+      section.scrollIntoView({block: 'start'});
+    };
   }
-  const split = panel.querySelector('#split');
-  split.onclick = () => split.setAttribute('aria-pressed', panel.classList.toggle('split'));
-  panel.querySelector('#case-status').textContent = record.status;
+  const stack = panel.querySelector('#stack-findings');
+  stack.onclick = () => stack.setAttribute('aria-pressed', panel.classList.toggle('stacked'));
+  const status = panel.querySelector('#case-status');
+  function setStatus(value) {
+    status.textContent = value;
+    status.dataset.state = value;
+  }
+  setStatus(record.status);
   const caseId = panel.querySelector('#case-id');
   const copy = action('Copy ID', async () => {
     try {
@@ -136,7 +163,8 @@ export async function render({root, api, id, user, navigate, signal, setLeaveGua
       selection.addRange(range);
     }
   });
-  caseId.append(node('span', 'ECG ' + id), copy);
+  caseId.append(node('span', 'ECG ' + id));
+  status.after(copy);
   const flags = record.quality || [];
   panel.querySelector('#quality').textContent = flags.map(flag =>
     flag.reason.replaceAll('_', ' ') + (flag.leads.length ? ' · ' + flag.leads.join(', ') : '')
@@ -196,10 +224,10 @@ export async function render({root, api, id, user, navigate, signal, setLeaveGua
       if (signal.aborted) return;
       if (kind === 'release') {
         version = result.version;
-        panel.querySelector('#case-status').textContent = 'Report ready';
+        setStatus('Report ready');
         reviewMsg.textContent = 'Signed report released · version ' + version;
       } else if (kind === 'repeat') {
-        panel.querySelector('#case-status').textContent = 'Repeat ECG requested';
+        setStatus('Repeat ECG requested');
         reviewMsg.textContent = 'Repeat ECG requested.';
       } else reviewMsg.textContent = 'Draft saved.';
       if (kind !== 'repeat') {
@@ -266,6 +294,7 @@ export async function render({root, api, id, user, navigate, signal, setLeaveGua
       hideOverlay();
       scoreData.replaceChildren();
       toggle.textContent = 'Show scores';
+      toggle.setAttribute('aria-expanded', 'false');
       return;
     }
     toggle.disabled = true;
@@ -274,6 +303,7 @@ export async function render({root, api, id, user, navigate, signal, setLeaveGua
       if (signal.aborted) return;
       renderScores(scoreData, scores, explain);
       toggle.textContent = 'Hide scores';
+      toggle.setAttribute('aria-expanded', 'true');
     } catch (error) {
       if (!signal.aborted) modelMsg.textContent = 'Scores unavailable. You can continue the review.';
     } finally {
