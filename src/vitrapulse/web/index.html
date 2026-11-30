@@ -15,16 +15,18 @@
         <button id="workspace-list" type="button"></button>
         <button id="workspace-task" type="button"></button>
       </nav>
-      <div class="account" id="account-menu">
-        <button id="account-menu-toggle" class="account-menu-toggle" type="button" aria-expanded="false" aria-controls="account-actions" hidden>
+      <div class="auth-theme" id="auth-theme">
+        <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Switch to dark mode" aria-pressed="false"><span aria-hidden="true" id="theme-icon">☾</span><span id="theme-text">Dark mode</span></button>
+      </div>
+      <div class="account" id="account-menu" hidden>
+        <button id="account-menu-toggle" class="account-menu-toggle" type="button" aria-expanded="false" aria-controls="account-actions">
           <span id="account-avatar" class="account-avatar" aria-hidden="true"></span>
           <span class="account-identity"><span id="account-name" hidden></span><span id="role"></span></span>
           <span class="account-chevron" aria-hidden="true"></span>
         </button>
-        <div id="account-actions" class="account-actions">
-          <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Switch to dark mode" aria-pressed="false"><span aria-hidden="true" id="theme-icon">☾</span><span id="theme-text">Dark mode</span></button>
-          <button id="settings" class="quiet" type="button" hidden>Settings</button>
-          <button id="logout" class="quiet" type="button" hidden>Sign out</button>
+        <div id="account-actions" class="account-actions" hidden>
+          <button id="settings" class="quiet" type="button">Settings</button>
+          <button id="logout" class="quiet" type="button">Sign out</button>
         </div>
       </div>
     </div>

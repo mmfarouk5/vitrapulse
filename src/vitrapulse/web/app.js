@@ -3,6 +3,8 @@ import {homePreview} from './home.js';
 import {renderSettings} from './settings.js';
 
 const workspace = document.querySelector('#workspace');
+const authTheme = document.querySelector('#auth-theme');
+const themeToggle = document.querySelector('#theme-toggle');
 const roleLabel = document.querySelector('#role');
 const logout = document.querySelector('#logout');
 const settings = document.querySelector('#settings');
@@ -25,11 +27,11 @@ let restoringHistory = false;
 
 function showAccountMenu(open) {
   accountMenuToggle.setAttribute('aria-expanded', String(open));
-  accountActions.hidden = !open && !accountMenuToggle.hidden;
+  accountActions.hidden = !open;
 }
 
 function closeAccountMenu() {
-  if (accountActions.hidden || accountMenuToggle.hidden) return;
+  if (accountActions.hidden) return;
   if (accountMenu.contains(document.activeElement)) accountMenuToggle.focus();
   showAccountMenu(false);
 }
@@ -51,11 +53,9 @@ document.addEventListener('click', event => {
 function clearSession() {
   sessionStorage.removeItem(tokenKey);
   user = null;
-  accountMenuToggle.hidden = true;
+  accountMenu.hidden = true;
   showAccountMenu(false);
   workspaceNav.hidden = true;
-  logout.hidden = true;
-  settings.hidden = true;
   settings.removeAttribute('aria-current');
   accountName.textContent = '';
   accountName.hidden = true;
@@ -102,6 +102,8 @@ async function request(path, options = {}) {
 
 function login(message = '', registering = false, email = '', success = false) {
   const signal = nextView();
+  authTheme.append(themeToggle);
+  authTheme.hidden = false;
   workspace.className = 'auth-workspace';
   const title = registering ? 'Create an account' : 'Sign in';
   document.title = title + ' · VitraPulse';
@@ -276,10 +278,10 @@ async function showWorkspace(intent) {
     login('This account cannot access the workspace.');
     return;
   }
+  authTheme.hidden = true;
   roleLabel.textContent = doctor ? 'Doctor workspace' : 'Patient workspace';
-  accountMenuToggle.hidden = false;
+  accountMenu.hidden = false;
   showAccountMenu(false);
-  settings.hidden = false;
   showAccountName();
   const inSettings = params.get('view') === 'settings';
   workspaceNav.hidden = !inSettings;
@@ -298,12 +300,11 @@ async function showWorkspace(intent) {
   if (inSettings) settings.setAttribute('aria-current', 'page');
   else settings.removeAttribute('aria-current');
   workspace.className = doctor ? 'doctor-workspace' : 'patient-workspace';
-  logout.hidden = false;
   document.title = roleLabel.textContent + ' · VitraPulse';
   if (inSettings) {
     workspace.className = 'settings-workspace';
     document.title = 'Settings · VitraPulse';
-    renderSettings({root: workspace, user, signal, navigate,
+    renderSettings({root: workspace, user, signal, navigate, themeToggle,
       api: (path, options = {}) => request(path, {...options, signal}),
       setLeaveGuard: guard => { mayLeave = guard; },
       onUpdate: updated => { user = {...user, ...updated}; showAccountName(); },

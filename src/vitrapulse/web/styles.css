@@ -129,13 +129,14 @@ button:hover:enabled, button[aria-pressed=true] { border-color: var(--accent-str
 }
 .workspace-nav button:hover:enabled { background: var(--surface-alt); border-color: var(--border); color: var(--accent-strong); }
 .workspace-nav button[aria-current=location] { background: var(--accent-soft); border-color: var(--accent-strong); color: var(--accent-strong); }
-.account { position: relative; grid-column: 3; justify-self: end; min-width: 0; }
+.account, .auth-theme { grid-column: 3; grid-row: 1; justify-self: end; min-width: 0; }
+.account { position: relative; }
 .account-menu-toggle { display: flex; align-items: center; gap: 8px; padding: .25rem .5rem; text-align: start; }
 .account-menu-toggle[aria-expanded=true] { border-color: var(--accent-strong); background: var(--accent-soft); }
 .account-identity { min-width: 0; }
 .account-chevron { width: .45rem; height: .45rem; margin: 0 2px 3px 2px; border: solid currentColor; border-width: 0 1px 1px 0; transform: rotate(45deg); }
 .account-menu-toggle[aria-expanded=true] .account-chevron { transform: translateY(3px) rotate(225deg); }
-.account-menu-toggle:not([hidden]) + .account-actions {
+.account-actions {
   position: absolute;
   z-index: 5;
   inset: calc(100% + 6px) 0 auto auto;
@@ -149,7 +150,7 @@ button:hover:enabled, button[aria-pressed=true] { border-color: var(--accent-str
   background: var(--surface);
   box-shadow: 0 8px 22px #0003;
 }
-.account-menu-toggle:not([hidden]) + .account-actions button { text-align: start; }
+.account-actions button { text-align: start; }
 .account-avatar, .profile-icon {
   flex: 0 0 auto;
   display: grid;
@@ -419,6 +420,8 @@ label[for=reviewer] { margin-top: .15rem; }
 .settings-heading, .profile-heading { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin-bottom: 1rem; }
 .settings-heading { justify-content: space-between; }
 .settings-heading h1, .profile-heading h2 { margin-bottom: .3rem; }
+.appearance-panel { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; margin-bottom: 16px; }
+.appearance-panel h2 { margin-bottom: .3rem; }
 .settings-columns { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); align-items: start; gap: 16px; }
 .profile-icon { width: 42px; height: 42px; font-size: 1rem; }
 .profile-heading > div { flex: 1 1 12rem; }
@@ -444,7 +447,7 @@ dialog::backdrop { background: #091923a8; }
 
 @media (max-width: 740px) {
   .bar-inner { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; padding-inline: 12px; }
-  .account { grid-column: 2; grid-row: 1; }
+  .account, .auth-theme { grid-column: 2; }
   .workspace-nav { grid-column: 1 / -1; grid-row: 2; gap: 2px; }
   .workspace-nav button { padding-inline: .4rem; font-size: .72rem; }
   .auth-layout, .doctor-columns, .patient-columns, .settings-columns { grid-template-columns: minmax(0, 1fr); }

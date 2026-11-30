@@ -1,9 +1,12 @@
-export function renderSettings({root, user, signal, navigate, api, setLeaveGuard, onUpdate, onDelete}) {
+export function renderSettings({root, user, signal, navigate, api, setLeaveGuard, onUpdate, onDelete, themeToggle}) {
   root.innerHTML = `
     <header class="settings-heading">
-      <div><span class="eyebrow">Your workspace</span><h1>Settings</h1><p class="muted">Manage your personal details and account.</p></div>
+      <div><span class="eyebrow">Your workspace</span><h1>Settings</h1><p class="muted">Manage your display preferences and account.</p></div>
       <button id="back-workspace" type="button">Back to workspace</button>
     </header>
+    <section class="panel appearance-panel" aria-labelledby="appearance-title">
+      <div><h2 id="appearance-title">Appearance</h2><p class="muted">Choose the theme for this browser.</p></div>
+    </section>
     <div class="settings-columns">
       <section class="panel profile-panel" aria-labelledby="profile-title">
         <div class="profile-heading"><span class="profile-icon" aria-hidden="true"></span><div><h2 id="profile-title">Personal details</h2><p class="muted">${user.role === 'doctor' ? 'Your name and email appear in the reviewing doctor list.' : 'Update your name and sign-in email.'}</p></div></div>
@@ -31,6 +34,7 @@ export function renderSettings({root, user, signal, navigate, api, setLeaveGuard
         <p class="notice" id="delete-message" role="alert"></p>
       </form>
     </dialog>`;
+  root.querySelector('.appearance-panel').append(themeToggle);
   const form = root.querySelector('#profile-form');
   const submit = form.querySelector('[type=submit]');
   const reset = root.querySelector('#reset-profile');

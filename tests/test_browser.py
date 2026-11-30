@@ -138,9 +138,10 @@ def test_workspace_settings(live_workflow, browser, role):
     menu.press("Enter")
     expect(menu).to_have_attribute("aria-expanded", "true")
     expect(settings).to_be_visible()
+    expect(theme).to_be_hidden()
     page.keyboard.press("Tab")
-    expect(theme).to_be_focused()
-    theme.press("Escape")
+    expect(settings).to_be_focused()
+    settings.press("Escape")
     expect(menu).to_be_focused()
     expect(settings).to_be_hidden()
     open_account_menu(page)
@@ -149,6 +150,8 @@ def test_workspace_settings(live_workflow, browser, role):
     open_account_menu(page)
     settings.click()
     expect(page.get_by_role("heading", name="Settings", exact=True)).to_be_visible()
+    appearance = page.get_by_role("region", name="Appearance")
+    expect(appearance.locator("#theme-toggle")).to_be_visible()
     expect(page.get_by_label("Email address")).to_have_value(f"{role}@example.test")
     page.get_by_label("Full name").fill("Test User")
     page.get_by_label("Email address").fill(f"new-{role}@example.test")
@@ -158,7 +161,6 @@ def test_workspace_settings(live_workflow, browser, role):
     page.get_by_role("button", name="Save changes").click()
     expect(page.get_by_text("Your changes have been saved.")).to_be_visible()
     expect(page.locator("#account-name")).to_have_text("Test User")
-    open_account_menu(page)
     theme.click()
     expect(page.locator("html")).to_have_attribute("data-theme", "dark")
     page.reload()
@@ -174,6 +176,7 @@ def test_workspace_settings(live_workflow, browser, role):
         )
     ).to_be_visible()
     expect(page.locator("html")).to_have_attribute("data-theme", "dark")
+    expect(theme).to_be_hidden()
     open_account_menu(page)
     settings.click()
     page.get_by_role("button", name="Delete account", exact=True).click()
@@ -454,16 +457,18 @@ def test_browser_release_with_original_and_explanation(live_workflow, browser):
     doctor.get_by_role("button", name="Show scores").click()
     expect(doctor.get_by_role("table", name="Model scores")).to_be_visible()
     assert doctor.locator("td.flagged").count() >= 2
+    doctor.emulate_media(color_scheme="light")
+    expect(doctor.locator("html")).to_have_attribute("data-theme", "light")
     originals = doctor.locator("canvas").evaluate_all(
         "(canvases) => canvases.map(c => c.toDataURL())"
     )
-    open_account_menu(doctor)
-    doctor.locator("#theme-toggle").click()
+    doctor.emulate_media(color_scheme="dark")
     expect(doctor.locator("html")).to_have_attribute("data-theme", "dark")
     assert originals != doctor.locator("canvas").evaluate_all(
         "(canvases) => canvases.map(c => c.toDataURL())"
     )
-    doctor.locator("#theme-toggle").click()
+    doctor.emulate_media(color_scheme="light")
+    expect(doctor.locator("html")).to_have_attribute("data-theme", "light")
     assert originals == doctor.locator("canvas").evaluate_all(
         "(canvases) => canvases.map(c => c.toDataURL())"
     )
@@ -658,11 +663,17 @@ def test_unsaved_findings_and_queue_filter(live_workflow, browser):
     expect(findings).to_have_value("Draft retained during navigation")
     doctor.get_by_role("link", name="VitraPulse home").click()
     doctor.get_by_role("button", name="Save draft and continue").click()
+    expect(
+        doctor.get_by_text("Select an assigned recording to review.")
+    ).to_be_visible()
     view_case(doctor, recording)
     expect(findings).to_have_value("Draft retained during navigation")
     findings.fill("Discard this edit")
     doctor.get_by_role("link", name="VitraPulse home").click()
     doctor.get_by_role("button", name="Discard changes").click()
+    expect(
+        doctor.get_by_text("Select an assigned recording to review.")
+    ).to_be_visible()
     view_case(doctor, recording)
     expect(findings).to_have_value("Draft retained during navigation")
 
