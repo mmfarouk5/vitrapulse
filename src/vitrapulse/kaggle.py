@@ -14,6 +14,8 @@ from vitrapulse.kaggle_runner import commands
 from vitrapulse.preprocess import DEFAULT_OUTPUT
 
 DATASET = "prinintya/ptbxl-103"
+PREPARED_SOURCE = "mmfarouk/vitrapulse-ptbxl-100hz-v2"
+JOB_REFERENCE = re.compile(r"[a-z0-9][a-z0-9-]*/[a-z0-9]+(?:-[a-z0-9]+)*")
 MODULES = (
     "__init__",
     "bundle",
@@ -88,9 +90,15 @@ def prepare(
     *,
     config: Path | None = None,
     preprocess_only: bool = False,
+    prepared_source: str = PREPARED_SOURCE,
 ) -> dict:
-    if not re.fullmatch(r"[a-z0-9][a-z0-9-]*/[a-z0-9]+(?:-[a-z0-9]+)*", job_id):
+    if not JOB_REFERENCE.fullmatch(job_id):
         raise ValueError("Expected a Kaggle job ID in owner/kernel-slug form")
+    if not preprocess_only:
+        if not JOB_REFERENCE.fullmatch(prepared_source):
+            raise ValueError("Expected a prepared source in owner/kernel-slug form")
+        if job_id == prepared_source:
+            raise ValueError("The training job ID must differ from its prepared source")
     if epochs is not None and epochs < 1:
         raise ValueError("Epochs must be positive")
     if preprocess_only and (epochs is not None or config is not None):
@@ -138,9 +146,9 @@ def prepare(
         "enable_gpu": True,
         "machine_shape": "NvidiaTeslaT4",
         "enable_internet": True,
-        "dataset_sources": [DATASET],
+        "dataset_sources": [DATASET] if preprocess_only else [],
         "competition_sources": [],
-        "kernel_sources": [],
+        "kernel_sources": [] if preprocess_only else [prepared_source],
     }
     (destination / "kernel-metadata.json").write_text(
         json.dumps(metadata, indent=2) + "\n"
@@ -151,14 +159,15 @@ def prepare(
         "kernel": metadata,
         "code_revision": revision,
         "commands": commands(
-            "<mounted-release>",
+            "<mounted-release>" if preprocess_only else None,
             output / DEFAULT_OUTPUT.name
             if preprocess_only
-            else "<temporary-processed>",
+            else "<mounted-prepared-dataset>",
             output,
             fixture=False,
             revision=revision,
             epochs=epochs,
+            config=Path("<staged-config>") if config is not None else None,
             preprocess_only=preprocess_only,
         ),
     }
@@ -181,6 +190,11 @@ def main():
         help="Save the prepared dataset as Kaggle job output",
     )
     parser.add_argument(
+        "--prepared-source",
+        default=PREPARED_SOURCE,
+        help="Kaggle job supplying prepared training data (default: %(default)s)",
+    )
+    parser.add_argument(
         "--project",
         type=Path,
         default=Path.cwd(),
@@ -197,6 +211,7 @@ def main():
                     args.epochs,
                     config=args.config,
                     preprocess_only=args.preprocess_only,
+                    prepared_source=args.prepared_source,
                 ),
                 indent=2,
             )

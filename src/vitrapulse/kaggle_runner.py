@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from vitrapulse.preprocess import DEFAULT_OUTPUT
+from vitrapulse.preprocess import DEFAULT_OUTPUT, INDEX, MANIFEST, SIGNALS
 
 
 def synthetic_release(root: Path) -> None:
@@ -77,22 +77,24 @@ def commands(
     config=None,
     preprocess_only=False,
 ):
-    prep = [
-        "-m",
-        "vitrapulse.preprocess",
-        "--dataset-root",
-        str(raw),
-        "--output-dir",
-        str(processed),
-    ]
-    if fixture:
-        prep.append("--fixture")
+    stages = []
+    if raw is not None:
+        prep = [
+            "-m",
+            "vitrapulse.preprocess",
+            "--dataset-root",
+            str(raw),
+            "--output-dir",
+            str(processed),
+        ]
+        if fixture:
+            prep.append("--fixture")
+        stages.append(prep)
     if preprocess_only:
-        return [prep]
+        return stages
     config_args = ["--config", str(config)] if config is not None else []
     epoch_args = ["--epochs", str(epochs)] if epochs is not None else []
-    return [
-        prep,
+    stages.append(
         [
             "-m",
             "vitrapulse.train",
@@ -108,8 +110,25 @@ def commands(
             revision,
             *config_args,
             *epoch_args,
-        ],
+        ]
+    )
+    return stages
+
+
+def mounted_prepared_dataset(input_root: Path) -> Path:
+    datasets = [
+        path.parent
+        for path in input_root.rglob(MANIFEST)
+        if path.is_file()
+        and (path.parent / INDEX).is_file()
+        and (path.parent / SIGNALS).is_file()
     ]
+    if len(datasets) != 1:
+        raise ValueError(
+            f"Expected one prepared dataset under {input_root}, found {len(datasets)}. "
+            f"Attach the Kaggle job output containing {MANIFEST}, {INDEX}, and {SIGNALS}."
+        )
+    return datasets[0]
 
 
 def main():
@@ -117,6 +136,7 @@ def main():
     parser.add_argument("--fixture", action="store_true")
     parser.add_argument("--output", type=Path, default=Path("/kaggle/working"))
     parser.add_argument("--dataset-root", type=Path)
+    parser.add_argument("--input-root", type=Path, default=Path("/kaggle/input"))
     parser.add_argument("--code-revision", required=True)
     parser.add_argument("--epochs", type=int)
     parser.add_argument("--config", type=Path)
@@ -132,21 +152,29 @@ def main():
     output.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory() as workspace:
         work = Path(workspace)
+        raw = None
         if args.fixture:
             raw = work / "fixture"
             synthetic_release(raw)
         elif args.dataset_root:
             raw = args.dataset_root.resolve()
-        else:
-            databases = sorted(Path("/kaggle/input").rglob("ptbxl_database.csv"))
+        elif args.preprocess_only:
+            databases = sorted(args.input_root.rglob("ptbxl_database.csv"))
             if len(databases) != 1:
                 parser.error("Expected one mounted release; specify --dataset-root")
             raw = databases[0].parent
+        if args.preprocess_only:
+            processed = output / DEFAULT_OUTPUT.name
+        elif raw is not None:
+            processed = work / "processed"
+        else:
+            try:
+                processed = mounted_prepared_dataset(args.input_root)
+            except ValueError as error:
+                parser.error(str(error))
         stages = commands(
             raw,
-            output / DEFAULT_OUTPUT.name
-            if args.preprocess_only
-            else work / "processed",
+            processed,
             output,
             fixture=args.fixture,
             revision=args.code_revision,

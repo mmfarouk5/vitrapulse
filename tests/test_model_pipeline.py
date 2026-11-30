@@ -3,16 +3,17 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+from unittest.mock import MagicMock
 
 import numpy as np
 import pytest
 import torch
 from mlflow import MlflowClient
 
-from vitrapulse import evaluation
+from vitrapulse import evaluation, kaggle_runner
 from vitrapulse.bundle import fixture_bundle, load_bundle, metadata, save_bundle
 from vitrapulse.evaluation import Predictions, bootstrap, fit_thresholds, metrics
-from vitrapulse.kaggle import prepare
+from vitrapulse.kaggle import PREPARED_SOURCE, prepare
 from vitrapulse.kaggle_runner import synthetic_release
 from vitrapulse.labels import LABEL_ORDER
 from vitrapulse.model import BaselineCNN, ECGDataset
@@ -166,6 +167,8 @@ def test_private_kaggle_fixture_runs_the_shipped_script(tmp_path):
             prepare(root, staging, invalid, 1)
     with pytest.raises(ValueError, match="positive"):
         prepare(root, staging, "testowner/fixture-job", 0)
+    with pytest.raises(ValueError, match="must differ"):
+        prepare(root, staging, PREPARED_SOURCE)
     assert not staging.exists()
     config = tmp_path / "experiment.toml"
     config.write_text(
@@ -179,11 +182,9 @@ def test_private_kaggle_fixture_runs_the_shipped_script(tmp_path):
     meta = json.loads((staging / "kernel-metadata.json").read_text())
     assert meta["is_private"] is True and meta["enable_gpu"] is True
     assert meta["machine_shape"] == "NvidiaTeslaT4"
-    assert meta["dataset_sources"] == ["prinintya/ptbxl-103"]
-    assert [cmd[1] for cmd in launch["commands"]] == [
-        "vitrapulse.preprocess",
-        "vitrapulse.train",
-    ]
+    assert meta["dataset_sources"] == []
+    assert meta["kernel_sources"] == ["mmfarouk/vitrapulse-ptbxl-100hz-v2"]
+    assert [cmd[1] for cmd in launch["commands"]] == ["vitrapulse.train"]
     assert set(p.name for p in staging.iterdir()) == {"run.py", "kernel-metadata.json"}
     config.unlink()  # The staged script contains its own copy.
     output = tmp_path / "output"
@@ -259,6 +260,8 @@ def test_private_kaggle_preprocessing_job_keeps_dataset_as_output(tmp_path):
     root = Path(__file__).resolve().parents[1]
     staging = tmp_path / "job"
     launch = prepare(root, staging, "testowner/prepare-ptbxl", preprocess_only=True)
+    assert launch["kernel"]["dataset_sources"] == ["prinintya/ptbxl-103"]
+    assert launch["kernel"]["kernel_sources"] == []
     assert launch["commands"] == [
         [
             "-m",
@@ -283,6 +286,44 @@ def test_private_kaggle_preprocessing_job_keeps_dataset_as_output(tmp_path):
         "signals.f32",
     }
     assert len(ECGDataset(dataset_dir, "train", require_complete_labels=True)) == 2
+
+
+def test_kaggle_training_uses_mounted_prepared_dataset(tmp_path, monkeypatch, capsys):
+    mount = tmp_path / "input"
+    raw = mount / "raw"
+    processed = mount / "prepared-job/100hz-v2"
+    synthetic_release(raw)
+    build_dataset(raw, processed, verify_release=False)
+    output = tmp_path / "output"
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "vitrapulse.kaggle_runner",
+            "--input-root",
+            str(mount),
+            "--output",
+            str(output),
+            "--code-revision",
+            "test-revision",
+        ],
+    )
+    process = MagicMock()
+    process.return_value.__enter__.return_value.wait.return_value = 0
+    monkeypatch.setattr(kaggle_runner.subprocess, "Popen", process)
+
+    kaggle_runner.main()
+
+    process.assert_called_once()
+    command = process.call_args.args[0]
+    assert command[1:5] == ["-m", "vitrapulse.train", "--dataset", str(processed)]
+    assert command[command.index("--device") + 1] == "cuda"
+
+    (processed / "signals.f32").unlink()
+    with pytest.raises(SystemExit, match="2"):
+        kaggle_runner.main()
+    assert "Expected one prepared dataset" in capsys.readouterr().err
+    process.assert_called_once()
 
 
 def test_frozen_evaluation_on_synthetic_test_split(tmp_path):
