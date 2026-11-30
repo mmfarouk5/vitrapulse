@@ -44,6 +44,11 @@ export function reportView(report) {
   const section = node('section', undefined, 'report-body');
   section.setAttribute('aria-label', 'Signed report');
   section.append(node('h3', 'Signed report'), node('p', 'Version ' + report.version, 'muted'), node('p', report.findings, 'findings'));
-  if (report.author) section.append(node('p', 'Signed by ' + report.author, 'muted'));
+  if (report.signer_name) section.append(node('p', 'Signed by ' + report.signer_name, 'muted'));
+  const date = node('time', new Date(report.signed_at).toLocaleDateString(undefined, {dateStyle: 'long'}));
+  date.dateTime = report.signed_at;
+  const signedOn = node('p', 'Signed on ', 'muted');
+  signedOn.append(date);
+  section.append(signedOn);
   return section;
 }

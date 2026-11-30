@@ -92,6 +92,14 @@ class Store:
                     prepare=False,
                 )
                 db.execute("INSERT INTO schema_version VALUES (5)")
+            if not db.execute(
+                "SELECT 1 FROM schema_version WHERE version=6"
+            ).fetchone():
+                db.execute(
+                    files(__package__).joinpath("006_report_signer.sql").read_text(),
+                    prepare=False,
+                )
+                db.execute("INSERT INTO schema_version VALUES (6)")
 
     def check_private(self):
         bucket = self.settings.bucket
@@ -151,11 +159,13 @@ def token_digest(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
-def create_user(db, role: str, token_hash: str | None = None) -> uuid.UUID:
+def create_user(
+    db, role: str, token_hash: str | None = None, *, name: str | None = None
+) -> uuid.UUID:
     user_id = uuid.uuid4()
     db.execute(
-        "INSERT INTO app_user(id,role,token_hash) VALUES (%s,%s,%s)",
-        (user_id, role, token_hash),
+        "INSERT INTO app_user(id,role,token_hash,display_name) VALUES (%s,%s,%s,%s)",
+        (user_id, role, token_hash, name),
     )
     if role == "patient":
         db.execute("INSERT INTO patient_profile VALUES (%s)", (user_id,))

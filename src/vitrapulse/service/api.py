@@ -417,12 +417,15 @@ def create_app(store=None):
     ):
         case(db, actor, rid)
         row = db.execute(
-            "SELECT * FROM signed_report WHERE recording_id=%s ORDER BY version DESC LIMIT 1",
+            """SELECT recording_id,version,author,findings,signed_at,signer_name
+               FROM signed_report WHERE recording_id=%s ORDER BY version DESC LIMIT 1""",
             (rid,),
         ).fetchone()
         if not row:
             raise HTTPException(404, "Report unavailable")
         audit(db, actor, rid, "report")
+        if actor["role"] == "patient":
+            del row["author"]
         return row
 
     def write_review(db, actor, rid, findings, repeat):
@@ -479,8 +482,10 @@ def create_app(store=None):
         write_review(db, actor, rid, payload.findings, False)
         audit(db, actor, rid, "release" if not last else "amend")
         return db.execute(
-            "INSERT INTO signed_report(recording_id,version,author,findings) VALUES (%s,%s,%s,%s) RETURNING *",
-            (rid, current + 1, actor["id"], payload.findings),
+            """INSERT INTO signed_report(recording_id,version,author,findings,signer_name)
+               SELECT %s,%s,id,%s,display_name FROM app_user WHERE id=%s
+               RETURNING *""",
+            (rid, current + 1, payload.findings, actor["id"]),
         ).fetchone()
 
     @app.post("/api/recordings/{rid}/explanations")

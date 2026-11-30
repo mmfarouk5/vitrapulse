@@ -31,11 +31,16 @@ def test_email_accounts_and_session_boundaries(workflow):
     c = workflow["client"]
     headers = {"X-VitraPulse-Request": "1"}
     account = {
+        "name": "  Test Patient  ",
         "email": "Patient@Example.Test",
         "password": "fixture passphrase",
         "role": "patient",
     }
     assert c.post("/api/auth/register", json=account).status_code == 403
+    nameless = {key: value for key, value in account.items() if key != "name"}
+    assert (
+        c.post("/api/auth/register", headers=headers, json=nameless).status_code == 422
+    )
     invalid = c.post(
         "/api/auth/register", headers=headers, json={**account, "email": "invalid"}
     )
@@ -43,10 +48,12 @@ def test_email_accounts_and_session_boundaries(workflow):
     patient = c.post("/api/auth/register", headers=headers, json=account)
     assert patient.status_code == 201, patient.text
     assert patient.json()["email"] == "patient@example.test"
+    assert patient.json()["name"] == "Test Patient"
     assert "HttpOnly" in patient.headers["set-cookie"]
     assert "Secure" in patient.headers["set-cookie"]
     assert patient.headers["cache-control"] == "no-store"
-    assert c.get("/api/me").json()["role"] == "patient"
+    profile = c.get("/api/me").json()
+    assert (profile["role"], profile["name"]) == ("patient", "Test Patient")
     parts = [("files", (file.name, file.read_bytes())) for file in workflow["files"]]
     assert c.post("/api/recordings", files=parts).status_code == 403
     assert c.post("/api/recordings", headers=headers, files=parts).status_code == 422
@@ -69,11 +76,22 @@ def test_email_accounts_and_session_boundaries(workflow):
     assert c.get("/api/me").status_code == 401
     c.cookies.clear()
 
-    doctor = {**account, "email": "doctor@example.test", "role": "doctor"}
+    doctor = {
+        **account,
+        "name": "Test Doctor",
+        "email": "doctor@example.test",
+        "role": "doctor",
+    }
     assert c.post("/api/auth/register", headers=headers, json=doctor).status_code == 403
     with workflow["store"].connect() as db:
         invitation = invite_doctor(db, doctor["email"])
     doctor["invitation"] = invitation
+    assert (
+        c.post(
+            "/api/auth/register", headers=headers, json={**doctor, "name": "  "}
+        ).status_code
+        == 422
+    )
     assert (
         c.post(
             "/api/auth/register",
@@ -84,6 +102,7 @@ def test_email_accounts_and_session_boundaries(workflow):
     )
     registered_doctor = c.post("/api/auth/register", headers=headers, json=doctor)
     assert registered_doctor.status_code == 201
+    assert registered_doctor.json()["name"] == "Test Doctor"
     assert c.get("/api/me").json()["role"] == "doctor"
     assert c.get("/api/recordings").json() == []
     with workflow["store"].connect() as db:
@@ -110,7 +129,8 @@ def test_email_accounts_and_session_boundaries(workflow):
         == 401
     )
     assert c.post("/api/auth/login", headers=headers, json=doctor).status_code == 200
-    assert c.get("/api/me").json()["role"] == "doctor"
+    profile = c.get("/api/me").json()
+    assert (profile["role"], profile["name"]) == ("doctor", "Test Doctor")
     with workflow["store"].connect() as db:
         db.execute("UPDATE account_session SET expires_at=now()")
     assert c.get("/api/me").status_code == 401
@@ -167,11 +187,24 @@ def test_account_deletion_preserves_signed_report_and_removes_doctor_from_direct
         ).status_code
         == 409
     )
+    assert client.patch(
+        "/api/auth/profile", headers=doctor, json={"name": "Signing Doctor"}
+    ).is_success
     assert client.post(
         path + "/release",
         headers=doctor,
         json={"findings": "Signed fixture", "expected_version": 0},
     ).is_success
+    report = client.get(path + "/report", headers=patient).json()
+    assert report["findings"] == "Signed fixture"
+    assert report["signer_name"] == "Signing Doctor"
+    assert report["signed_at"]
+    assert "author" not in report and doctor_id not in report.values()
+    assert client.get(path + "/report", headers=doctor).json()["author"] == doctor_id
+    assert client.patch(
+        "/api/auth/profile", headers=doctor, json={"name": "Updated Doctor"}
+    ).is_success
+    assert client.get(path + "/report", headers=patient).json() == report
     assert (
         client.request(
             "DELETE", "/api/auth/account", headers=doctor, json={}
@@ -183,10 +216,7 @@ def test_account_deletion_preserves_signed_report_and_removes_doctor_from_direct
     assert directory["assigned_doctor_id"] is None
     assert doctor_id not in [item["id"] for item in directory["doctors"]]
     assert upload(w, doctor_id=doctor_id).status_code == 422
-    assert (
-        client.get(path + "/report", headers=patient).json()["findings"]
-        == "Signed fixture"
-    )
+    assert client.get(path + "/report", headers=patient).json() == report
     assert (
         client.get(path, headers=patient).json()["reviewer"]["label"]
         == "Deleted doctor"

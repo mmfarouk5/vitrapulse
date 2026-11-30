@@ -84,7 +84,9 @@ function login(message = '', registering = false, email = '', success = false) {
               <legend>Account type</legend>
               <label><input type="radio" name="role" value="patient" checked><span>Patient</span></label>
               <label><input type="radio" name="role" value="doctor"><span>Doctor</span></label>
-            </fieldset>` : ''}
+            </fieldset>
+            <div><label for="name">Full name</label>
+              <input id="name" name="name" autocomplete="name" maxlength="100" required></div>` : ''}
           <div><label for="email">Email address</label>
             <input id="email" name="email" type="email" autocomplete="username" maxlength="254" placeholder="you@example.com" required></div>
           <div><label for="password">Password</label>
@@ -151,6 +153,12 @@ function login(message = '', registering = false, email = '', success = false) {
   form.onsubmit = async event => {
     event.preventDefault();
     if (submitting) return;
+    const name = form.elements.namedItem('name');
+    if (name && !name.value.trim()) {
+      feedback.textContent = 'Enter your full name.';
+      name.focus();
+      return;
+    }
     if (form.elements.invitation?.required && !form.elements.invitation.value.trim()) {
       feedback.textContent = 'Enter your doctor invitation code.';
       form.elements.invitation.focus();

@@ -37,6 +37,13 @@ def normalize_email(value: str) -> str:
     return value.lower()
 
 
+def normalize_name(value: str) -> str:
+    name = value.strip()
+    if not name or not name.isprintable():
+        raise ValueError("Enter a name.")
+    return name
+
+
 class Login(BaseModel):
     email: str = Field(max_length=320)
     password: SecretStr = Field(min_length=1, max_length=128)
@@ -45,9 +52,12 @@ class Login(BaseModel):
 
 
 class Registration(Login):
+    name: str = Field(min_length=1, max_length=100)
     password: SecretStr = Field(min_length=12, max_length=128)
     role: Literal["patient", "doctor"]
     invitation: SecretStr | None = Field(default=None, max_length=128)
+
+    _normalize_name = field_validator("name")(normalize_name)
 
 
 class AccountConfirmation(BaseModel):
@@ -58,12 +68,7 @@ class ProfileUpdate(AccountConfirmation):
     name: str = Field(max_length=100)
     email: str | None = Field(default=None, max_length=320)
 
-    @field_validator("name")
-    @classmethod
-    def clean_name(cls, value):
-        if not value.strip() or not value.strip().isprintable():
-            raise ValueError("Enter a name.")
-        return value.strip()
+    _normalize_name = field_validator("name")(normalize_name)
 
     @field_validator("email")
     @classmethod
@@ -205,7 +210,7 @@ def account_routes(db_session, auth):
                 raise HTTPException(
                     403, "Enter a valid doctor invitation for this email."
                 )
-        user_id = create_user(db, form.role)
+        user_id = create_user(db, form.role, name=form.name)
         if not set_credentials(
             db, user_id, form.email, form.password.get_secret_value()
         ):
@@ -213,7 +218,12 @@ def account_routes(db_session, auth):
                 409, "An account already uses this email. Sign in instead."
             )
         start_session(db, request, response, user_id)
-        return {"id": user_id, "role": form.role, "email": form.email, "name": None}
+        return {
+            "id": user_id,
+            "role": form.role,
+            "email": form.email,
+            "name": form.name,
+        }
 
     @router.post("/login")
     def login(

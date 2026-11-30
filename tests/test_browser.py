@@ -62,8 +62,18 @@ def test_email_registration_and_login(live_workflow, browser):
         expect(page.get_by_label("Password", exact=True)).to_have_attribute(
             "type", "text"
         )
-        page.get_by_role("button", name="Create account", exact=True).click()
+        name = page.get_by_label("Full name")
+        create_account = page.get_by_role("button", name="Create account", exact=True)
+        create_account.click()
+        assert name.evaluate("input => input.validity.valueMissing")
+        expect(name).to_be_focused()
+        name.fill("  ")
+        create_account.click()
+        expect(page.get_by_role("alert")).to_have_text("Enter your full name.")
+        name.fill(f"Test {role}")
+        create_account.click()
         expect(page.get_by_role("heading", name=heading)).to_be_visible()
+        expect(page.locator("#account-name")).to_have_text(f"Test {role}")
         assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
         page.reload()
         expect(page.get_by_role("heading", name=heading)).to_be_visible()
@@ -240,17 +250,22 @@ def test_patient_selects_reviewer_and_doctor_hides_signed_reports(
     ).json()["id"]
     with live_workflow["store"].connect() as db:
         set_credentials(db, selected, selected_email, "synthetic long passphrase")
+        db.execute(
+            "UPDATE app_user SET display_name=%s WHERE id=%s",
+            ("Test Reviewer", selected),
+        )
 
     patient = sign_in(browser, live_workflow, "patient")
     patient.set_viewport_size({"width": 390, "height": 844})
     reviewer = patient.get_by_label("Reviewing doctor", exact=True)
-    reviewer.select_option(label=selected_email)
+    reviewer_label = "Test Reviewer · " + selected_email
+    reviewer.select_option(label=reviewer_label)
     recording = upload(patient, live_workflow["files"])
-    expect(patient.get_by_text("Reviewing doctor: " + selected_email)).to_be_visible()
+    expect(patient.get_by_text("Reviewing doctor: " + reviewer_label)).to_be_visible()
     assert live_workflow["work"]()
     patient.get_by_role("link", name="VitraPulse home").click()
     expect(patient).to_have_url(live_workflow["base_url"] + "/")
-    reviewer.select_option(label=selected_email)
+    reviewer.select_option(label=reviewer_label)
     unsigned = upload(patient, live_workflow["files"])
 
     default = sign_in(browser, live_workflow, "doctor")
@@ -275,7 +290,10 @@ def test_patient_selects_reviewer_and_doctor_hides_signed_reports(
     expect(signed_link).to_be_visible()
     patient.get_by_role("button", name="Refresh").click()
     patient.get_by_role("button", name="View signed report").click()
-    expect(patient.get_by_text("Signed fixture findings.")).to_be_visible()
+    report = patient.get_by_role("region", name="Signed report")
+    expect(report.get_by_text("Signed fixture findings.")).to_be_visible()
+    expect(report.get_by_text("Signed by Test Reviewer", exact=True)).to_be_visible()
+    expect(report.locator("time")).to_be_visible()
 
 
 def test_browser_release_with_original_and_explanation(live_workflow, browser):
@@ -496,7 +514,10 @@ def test_browser_manual_release_after_worker_failure(live_workflow, browser):
     expect(doctor.get_by_text("Signed report released", exact=False)).to_be_visible()
     patient.get_by_role("button", name="Refresh").click()
     patient.get_by_role("button", name="Open signed report").click()
-    expect(patient.get_by_text("Fixture report from manual review.")).to_be_visible()
+    report = patient.get_by_role("region", name="Signed report")
+    expect(report.get_by_text("Fixture report from manual review.")).to_be_visible()
+    expect(report.get_by_text("Signed by", exact=False)).to_have_count(0)
+    expect(report.locator("time")).to_be_visible()
 
 
 def test_unsaved_findings_and_queue_filter(live_workflow, browser):
