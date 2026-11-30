@@ -1,0 +1,1662 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>VitraPulse · Design Preview</title>
+<style>
+:root {
+  font-family: "Avenir Next", Avenir, system-ui, sans-serif;
+  font-synthesis: none;
+  background: #f2f4f5;
+  color: #162327;
+  scroll-behavior: smooth;
+}
+* { box-sizing: border-box; }
+body {
+  --gallery: #f2f4f5;
+  --paper: #fff;
+  --text: #162327;
+  --note: #52616a;
+  --edge: #d5dfe2;
+  --gallery-accent: #0e6358;
+  --toggle-bg: #e6efed;
+  margin: 0;
+  min-height: 100vh;
+  background: var(--gallery);
+  color: var(--text);
+}
+body[data-theme="dark"] {
+  color-scheme: dark;
+  --gallery: #141b20;
+  --paper: #1d272d;
+  --text: #f4f7f7;
+  --note: #a9bac0;
+  --edge: #38474f;
+  --gallery-accent: #8ce2d5;
+  --toggle-bg: #2b4143;
+}
+[hidden] { display: none !important; }
+button, select, textarea, input { font: inherit; }
+button, select { cursor: pointer; }
+button:disabled { cursor: default; opacity: .6; }
+button { color: inherit; }
+:focus-visible { outline: 2px solid var(--accent-strong, var(--gallery-accent)); outline-offset: 3px; }
+h1, h2, h3, p, figure { margin: 0; }
+canvas { display: block; }
+.icon { display: inline-block; width: 16px; height: 16px; flex: 0 0 auto; vertical-align: middle; }
+.gallery-shell { max-width: 1480px; margin: auto; padding-inline: clamp(16px, 4.3vw, 70px); }
+.gallery-bar { border-bottom: 1px solid var(--edge); }
+.gallery-bar .gallery-shell {
+  min-height: 65px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.brand { display: inline-flex; align-items: center; gap: 8px; font-weight: 750; letter-spacing: -.045em; white-space: nowrap; }
+.brand-mark {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  background: var(--accent, #145d54);
+  color: var(--accent-ink, #fff);
+  border-radius: 10px;
+}
+.brand-mark .icon { width: 20px; height: 20px; }
+.gallery-brand { display: flex; align-items: center; gap: 16px; }
+.gallery-brand small { color: var(--note); border-left: 1px solid var(--edge); padding-left: 16px; font-size: .78rem; font-weight: 600; }
+.segmented {
+  display: inline-flex;
+  flex-wrap: wrap;
+  padding: 3px;
+  gap: 2px;
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  background: var(--gallery);
+}
+.segmented button {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  min-height: 34px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--note);
+  font-size: .78rem;
+  font-weight: 650;
+}
+.segmented button[aria-pressed="true"] { background: var(--paper); color: var(--text); border-color: var(--edge); }
+.gallery-intro { padding: clamp(27px, 4vw, 52px) 0 24px; }
+.gallery-intro h1 { font-size: clamp(2.35rem, 5.8vw, 5.15rem); font-weight: 680; line-height: .99; letter-spacing: -.077em; }
+.gallery-intro p { color: var(--note); font-size: clamp(.9rem, 1.3vw, 1.02rem); margin-top: 15px; line-height: 1.55; }
+.directions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 13px; }
+.direction {
+  text-align: left;
+  min-width: 0;
+  padding: 5px;
+  border: 1px solid var(--edge);
+  border-radius: 16px;
+  background: var(--paper);
+  transition: border-color .17s, box-shadow .17s;
+}
+.direction:hover { border-color: var(--gallery-accent); }
+.direction[aria-pressed="true"] { border-color: var(--gallery-accent); box-shadow: 0 0 0 1px var(--gallery-accent); }
+.direction-summary { display: grid; gap: 3px; padding: 10px 10px 9px; }
+.direction-title { display: flex; align-items: center; justify-content: space-between; gap: 5px; font-size: .97rem; font-weight: 750; letter-spacing: -.026em; }
+.direction-title .icon { color: var(--gallery-accent); visibility: hidden; }
+.direction[aria-pressed="true"] .direction-title .icon { visibility: visible; }
+.direction-note { color: var(--note); font-size: .76rem; line-height: 1.35; }
+.thumb {
+  --thumb-text: #15294a;
+  --thumb-bg: #e3ebff;
+  --thumb-card: #f7f9ff;
+  --thumb-line: #cad8f3;
+  --thumb-accent: #2856d7;
+  display: block;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  height: clamp(94px, 10.8vw, 150px);
+  padding: 12px 14px 0;
+  border-radius: 11px;
+  background: var(--thumb-bg);
+  color: var(--thumb-text);
+}
+.thumb.signal { --thumb-text: #d9f4f2; --thumb-bg: #101d29; --thumb-card: #172738; --thumb-line: #294455; --thumb-accent: #69e8d2; }
+.thumb.field { --thumb-text: #2d3c2b; --thumb-bg: #eae6d2; --thumb-card: #fbf8ed; --thumb-line: #d9d6bd; --thumb-accent: #48653b; }
+body[data-theme="dark"] .thumb.clear { --thumb-text: #ecf1ff; --thumb-bg: #1f2b4d; --thumb-card: #142139; --thumb-line: #3b4b73; --thumb-accent: #99b6ff; }
+body[data-theme="light"] .thumb.signal { --thumb-text: #12394a; --thumb-bg: #cbe4e7; --thumb-card: #edf7f8; --thumb-line: #b4ced5; --thumb-accent: #00746f; }
+body[data-theme="dark"] .thumb.field { --thumb-text: #f4ecce; --thumb-bg: #3c422e; --thumb-card: #292f22; --thumb-line: #50563d; --thumb-accent: #c2d4a4; }
+.thumb-window {
+  display: grid;
+  grid-template-columns: .72fr 2.2fr;
+  min-height: 140px;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--thumb-line);
+  border-radius: 9px 9px 0 0;
+  background: var(--thumb-card);
+  box-shadow: 0 6px 20px #0002;
+  font-family: system-ui, sans-serif;
+  font-size: .51rem;
+  font-weight: 690;
+}
+.thumb-brand, .thumb-main { padding: 9px; }
+.thumb-brand { border-right: 1px solid var(--thumb-line); }
+.thumb-brand .icon { width: 12px; height: 12px; margin-right: 3px; color: var(--thumb-accent); }
+.thumb-nav { display: grid; gap: 5px; margin-top: 10px; }
+.thumb-nav span { padding: 4px 5px; border-radius: 3px; white-space: nowrap; }
+.thumb-nav span:first-child { background: color-mix(in srgb, var(--thumb-accent) 17%, transparent); }
+.thumb-main { min-width: 0; }
+.thumb-main strong { font-size: .91rem; letter-spacing: -.055em; line-height: 1.15; }
+.thumb-main small { display: block; margin: 3px 0 7px; font-size: .46rem; }
+.thumb-chart {
+  width: 100%;
+  height: 51px;
+  overflow: hidden;
+  border: 1px solid var(--thumb-line);
+  border-radius: 4px;
+  color: var(--thumb-accent);
+}
+.thumb.signal .thumb-window { grid-template-columns: .85fr 2fr; border-radius: 4px; font-family: ui-monospace, monospace; }
+.thumb.signal .thumb-brand { grid-column: 1 / -1; border-right: 0; border-bottom: 1px solid var(--thumb-line); padding-block: 5px; }
+.thumb.signal .thumb-nav { margin: 5px 0 0 5px; }
+.thumb.signal .thumb-main { border-left: 1px solid var(--thumb-line); padding-top: 6px; }
+.thumb.signal .thumb-main strong { font-size: .71rem; letter-spacing: 0; }
+.thumb.field .thumb-window { display: block; text-align: center; border-radius: 5px 5px 0 0; }
+.thumb.field .thumb-brand { display: block; border-right: 0; border-bottom: 1px solid var(--thumb-line); padding-block: 4px; }
+.thumb.field .thumb-main { display: block; padding-top: 6px; }
+.thumb.field .thumb-main strong { font-family: Georgia, serif; font-weight: 400; font-size: 1.05rem; }
+.thumb.field .thumb-chart { width: 88%; margin-inline: auto; }
+.workspace-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 23px 0 10px;
+}
+.workspace-strip h2 { font-size: .91rem; font-weight: 740; letter-spacing: -.022em; }
+.workspace-strip small { display: block; margin-top: 2px; color: var(--note); font-size: .72rem; }
+.prototype {
+  --sans: "Avenir Next", Avenir, system-ui, sans-serif;
+  --mono: "SFMono-Regular", Consolas, monospace;
+  --display: var(--sans);
+  background: var(--app-bg);
+  color: var(--ink);
+  border: 1px solid var(--border);
+  border-radius: 17px;
+  box-shadow: 0 18px 45px #101d2b13;
+  overflow: hidden;
+  font-size: .88rem;
+  line-height: 1.44;
+  font-family: var(--sans);
+}
+.prototype h2, .prototype h3 { font-family: var(--display); font-weight: 700; letter-spacing: -.035em; line-height: 1.14; }
+.prototype h2 { font-size: clamp(1.65rem, 3.4vw, 2.6rem); }
+.prototype h3 { font-size: 1.04rem; }
+.prototype p { color: var(--muted); }
+.prototype button, .prototype select, .prototype textarea, .prototype input { color: var(--ink); }
+.prototype :is(.card, .card-head > *, .record-copy, .wave-controls) { min-width: 0; }
+.prototype .card { border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+.prototype .card-pad { padding: clamp(12px, 1.4vw, 19px); }
+.prototype .card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.prototype .card-head p { font-size: .75rem; margin-top: 4px; }
+.prototype .eyeline { font-size: .67rem; color: var(--accent-strong); font-weight: 750; text-transform: uppercase; letter-spacing: .12em; }
+.prototype .mono { font-family: var(--mono); font-size: .74rem; }
+.prototype .avatar {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  font-size: .69rem;
+  font-weight: 750;
+}
+.prototype .button {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 7px 11px;
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius) * .68);
+  background: var(--surface);
+  font-weight: 680;
+  font-size: .77rem;
+  line-height: 1.2;
+}
+.prototype .button:hover:not(:disabled), .prototype .button[aria-pressed="true"] { border-color: var(--accent-strong); color: var(--accent-strong); }
+.prototype .button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.prototype .button.primary:hover:not(:disabled) { color: var(--accent-ink); filter: brightness(.91); }
+.prototype .button.quiet { background: transparent; }
+.prototype .control-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.prototype .status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  width: fit-content;
+  max-width: 100%;
+  padding: 4px 8px;
+  border-radius: 99px;
+  color: var(--accent-strong);
+  background: var(--accent-soft);
+  font-size: .66rem;
+  line-height: 1.21;
+  font-weight: 700;
+}
+.prototype .status::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: currentColor; flex: 0 0 auto; }
+.prototype .status.waiting { color: var(--waiting-ink, var(--accent-strong)); background: var(--waiting-bg, var(--accent-soft)); }
+.prototype .status.repeat { color: var(--repeat-ink, var(--accent-strong)); background: var(--repeat-bg, var(--accent-soft)); }
+.prototype .patient-meta { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: .8rem; }
+.prototype .queue-card .card-head { align-items: center; }
+.prototype .queue-count { font: 650 .69rem var(--mono); padding: 3px 6px; border-radius: 5px; background: var(--surface-alt); color: var(--muted); }
+.prototype .queue-filters { display: flex; flex-wrap: wrap; gap: 5px; margin: 12px 0; }
+.prototype .queue-filters .button { min-height: 32px; padding: 5px 7px; font-size: .68rem; }
+.prototype .queue-items { display: grid; gap: 5px; }
+.prototype .queue-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  text-align: left;
+  column-gap: 6px;
+  row-gap: 4px;
+  border-radius: calc(var(--radius) * .64);
+  border: 1px solid transparent;
+  background: var(--surface-alt);
+  width: 100%;
+  padding: 9px 8px;
+}
+.prototype .queue-item[aria-pressed="true"], .prototype .queue-item:hover { background: var(--accent-soft); border-color: var(--accent-strong); }
+.prototype .queue-item strong { font-size: .79rem; overflow-wrap: anywhere; }
+.prototype .queue-item .status { grid-column: 1 / -1; }
+.prototype .case-date, .prototype .quiet-text { color: var(--muted); font-size: .69rem; }
+.prototype .wave-card { overflow: hidden; }
+.prototype .wave-head { gap: 10px; padding: 15px clamp(12px, 1.4vw, 19px) 10px; }
+.prototype .wave-head .eyeline { line-height: 1.4; margin-bottom: 4px; }
+.prototype .wave-controls { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.prototype .wave-controls label { display: flex; align-items: center; gap: 6px; font-size: .69rem; color: var(--muted); }
+.prototype select, .prototype textarea, .prototype input[type="text"], .prototype input[type="email"], .prototype input[type="password"] {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  border-radius: calc(var(--radius) * .62);
+  padding: 8px 9px;
+}
+.prototype .wave-controls select { width: auto; padding: 5px 5px; font-size: .73rem; }
+.prototype .lead-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; background: var(--border); margin: 5px 0 0; border-block: 1px solid var(--border); }
+.prototype .lead-grid.is-focused { grid-template-columns: minmax(0, 1fr); }
+.prototype .lead-tile { position: relative; min-width: 0; min-height: 74px; background: var(--wave-bg, var(--surface-alt)); }
+.prototype .lead-tile canvas { width: 100%; height: 75px; }
+.prototype .is-focused canvas { height: 240px; }
+.prototype .lead-focus {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 5px;
+  min-height: 26px;
+  border: 1px solid transparent;
+  background: var(--wave-bg, var(--surface-alt));
+  border-radius: 4px;
+  color: var(--ink);
+  font: 720 .68rem var(--mono);
+}
+.prototype .lead-focus .icon { width: 12px; height: 12px; color: var(--muted); }
+.prototype .lead-focus:hover { border-color: var(--accent-strong); }
+.prototype .wave-foot { padding: 8px 12px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 5px; color: var(--muted); font-size: .68rem; }
+.prototype .wave-option { font-size: .69rem; }
+.prototype .report-card label, .prototype .upload-card label, .prototype .auth-card label { display: grid; gap: 5px; font-weight: 650; font-size: .77rem; }
+.prototype .report-body, .prototype .upload-body, .prototype .auth-body { display: grid; gap: 11px; margin-top: 12px; }
+.prototype textarea { display: block; resize: vertical; min-height: 102px; font-size: .8rem; line-height: 1.45; }
+.prototype textarea::placeholder { color: var(--muted); }
+.prototype .report-card .control-row { align-items: stretch; }
+.prototype .report-state { min-height: 1.3em; font-size: .74rem; }
+.prototype .model-panel { margin-top: 11px; border-top: 1px solid var(--border); padding-top: 10px; }
+.prototype .model-panel summary { cursor: pointer; color: var(--muted); font-weight: 700; font-size: .76rem; }
+.prototype .model-panel p { margin-block: 8px 5px; font-size: .72rem; }
+.prototype .score-table { width: 100%; border-collapse: collapse; font-size: .69rem; text-align: left; }
+.prototype .score-table :is(td, th) { border-bottom: 1px solid var(--border); padding: 4px 3px; }
+.prototype .score-table .button { min-height: 28px; padding: 3px 4px; font-size: .65rem; }
+.prototype .record-list { display: grid; margin-top: 10px; }
+.prototype .record-row {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) auto;
+  gap: 9px;
+  align-items: center;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
+}
+.prototype .record-row:last-child { border-bottom: 0; padding-bottom: 4px; }
+.prototype .record-symbol {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: calc(var(--radius) * .68);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+.prototype .record-copy { display: grid; justify-items: start; gap: 2px; }
+.prototype .record-copy strong { font-size: .84rem; }
+.prototype .record-copy small { color: var(--muted); font-size: .73rem; }
+.prototype .record-action { display: grid; justify-items: end; gap: 6px; }
+.prototype .upload-drop {
+  display: grid;
+  gap: 5px;
+  justify-items: center;
+  text-align: center;
+  background: var(--surface-alt);
+  border: 1px dashed var(--accent-strong);
+  border-radius: var(--radius);
+  padding: 14px 8px;
+  color: var(--accent-strong);
+}
+.prototype .upload-drop > .icon { width: 23px; height: 23px; }
+.prototype .upload-drop small { color: var(--muted); font-size: .72rem; }
+.prototype .upload-drop .button { margin-top: 4px; }
+.prototype .upload-files { display: grid; width: 100%; gap: 3px; text-align: left; }
+.prototype .upload-files span { display: flex; align-items: center; gap: 7px; padding: 4px 6px; }
+.prototype .upload-message { min-height: 1.25em; font-size: .75rem; }
+.prototype .auth-card { width: min(100%, 420px); }
+.prototype .auth-card input { font-size: .81rem; }
+.prototype .auth-card .auth-note { font-size: .75rem; }
+.prototype dialog {
+  width: min(460px, calc(100% - 28px));
+  max-height: calc(100% - 28px);
+  padding: 21px;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 0 18px 55px #0004;
+}
+.prototype dialog::backdrop { background: #091923a8; }
+.prototype dialog p { margin-top: 11px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.prototype dialog .control-row { margin-top: 16px; }
+.prototype .status-steps { display: grid; gap: 7px; margin: 14px 0 0; padding: 0; list-style: none; }
+.prototype .status-steps li { display: flex; align-items: center; gap: 8px; }
+.prototype .status-steps .icon { color: var(--accent-strong); }
+.gallery-foot { padding-block: 17px 28px; color: var(--note); font-size: .76rem; }
+@media (max-width: 700px) {
+  .prototype .lead-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .prototype .lead-grid.is-focused { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 500px) {
+  .gallery-brand small { display: none; }
+  .gallery-bar .gallery-shell { min-height: 58px; }
+  .gallery-intro h1 { max-width: 12ch; }
+  .directions { gap: 7px; }
+  .direction { padding: 3px; border-radius: 11px; }
+  .direction-summary { padding: 6px 4px; }
+  .direction-title { font-size: .76rem; }
+  .direction-title .icon { display: none; }
+  .direction-note { font-size: .66rem; }
+  .thumb { height: 70px; padding: 6px 3px 0; border-radius: 8px; }
+  .thumb-window { grid-template-columns: 22% 78%; }
+  .thumb-main { padding: 3px; }
+  .thumb-main strong, .thumb.signal .thumb-main strong, .thumb.field .thumb-main strong { font-size: .6rem; }
+  .thumb-brand { padding: 3px; }
+  .thumb-brand .icon { width: 8px; height: 8px; margin-right: 0; }
+  .thumb.clear .thumb-brand { font-size: 0; }
+  .thumb.clear .thumb-nav span, .thumb.signal .thumb-nav span { font-size: 0; min-height: 4px; padding: 2px; }
+  .thumb.clear .thumb-nav { margin-top: 5px; }
+  .thumb.signal .thumb-nav { margin-inline: 2px; }
+  .thumb-main small { margin: 0 0 4px; }
+  .thumb-chart { height: 35px; }
+  .workspace-strip { gap: 7px; margin-top: 18px; }
+  .prototype .wave-head { flex-direction: column; }
+  .prototype .wave-controls { justify-content: start; }
+  .prototype .record-row { grid-template-columns: 30px minmax(0, 1fr); }
+  .prototype .record-action { grid-column: 2; justify-items: start; display: flex; align-items: center; flex-wrap: wrap; }
+  .prototype .record-symbol { width: 30px; height: 30px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root { scroll-behavior: auto; }
+  .direction { transition: none; }
+}
+.prototype[data-concept="clear"] {
+  --app-bg: #edf2fc;
+  --surface: #fff;
+  --surface-alt: #f5f7fd;
+  --border: #dbe3f3;
+  --ink: #14243e;
+  --muted: #536481;
+  --accent: #2852d2;
+  --accent-ink: #fff;
+  --accent-soft: #e9efff;
+  --accent-strong: #284bb1;
+  --wave-bg: #fafdff;
+  --grid: #e4edf9;
+  --grid-major: #cbdbf0;
+  --trace: #2346a5;
+  --waiting-bg: #fff1dc;
+  --waiting-ink: #735016;
+  --repeat-bg: #fce8ee;
+  --repeat-ink: #8b254a;
+  --radius: 14px;
+}
+[data-theme="dark"] .prototype[data-concept="clear"] {
+  --app-bg: #101b2f;
+  --surface: #182641;
+  --surface-alt: #1c2b47;
+  --border: #334565;
+  --ink: #eff4ff;
+  --muted: #adbedc;
+  --accent: #9eb6ff;
+  --accent-ink: #11244c;
+  --accent-soft: #273b6b;
+  --accent-strong: #b4c6ff;
+  --wave-bg: #13213a;
+  --grid: #263957;
+  --grid-major: #384f76;
+  --trace: #b2c7ff;
+  --waiting-bg: #413627;
+  --waiting-ink: #f0d2a3;
+  --repeat-bg: #462b3c;
+  --repeat-ink: #ffc0d5;
+}
+.clear-layout { display: grid; grid-template-columns: clamp(145px, 15vw, 192px) minmax(0, 1fr); }
+.clear-rail { display: flex; flex-direction: column; gap: 32px; background: var(--surface); border-right: 1px solid var(--border); padding: 19px 13px; }
+.clear-rail .brand { padding-inline: 4px; font-size: 1.03rem; }
+.clear-rail nav { display: grid; gap: 5px; }
+.clear-rail nav .button { justify-content: flex-start; border-color: transparent; padding-inline: 8px; background: none; white-space: nowrap; }
+.clear-rail nav .button:first-child { background: var(--accent-soft); color: var(--accent-strong); }
+.clear-identity { display: flex; align-items: center; gap: 7px; margin-top: auto; }
+.clear-identity strong { display: block; font-size: .73rem; line-height: 1.22; }
+.clear-identity small { color: var(--muted); font-size: .67rem; }
+.clear-page { min-width: 0; padding: clamp(12px, 2vw, 24px); }
+.clear-heading { display: flex; justify-content: space-between; gap: 12px; align-items: end; flex-wrap: wrap; margin-bottom: 14px; }
+.clear-heading .eyeline { margin-bottom: 4px; }
+.clear-heading p { margin-top: 4px; }
+.clear-path { display: grid; grid-template-columns: minmax(0, 1fr) minmax(172px, .32fr); gap: 12px; align-items: start; }
+.clear-path .queue-card { grid-column: 2; grid-row: 1 / span 2; }
+.clear-path .wave-card, .clear-path .report-card { grid-column: 1; }
+.clear-patient { display: grid; grid-template-columns: 1.36fr 1fr; gap: 12px; align-items: start; }
+.clear-patient .upload-card { grid-column: 2; grid-row: 1; }
+.clear-patient .records-card { grid-column: 1; grid-row: 1; }
+.clear-auth { display: grid; grid-template-columns: 1.15fr 1fr; min-height: 440px; align-items: center; gap: 24px; padding: clamp(18px, 4vw, 55px); }
+.clear-welcome { display: grid; gap: 14px; align-content: center; min-height: 100%; padding: clamp(17px, 3vw, 38px); background: var(--accent-soft); border-radius: 18px; }
+.clear-welcome .brand { margin-bottom: 14px; }
+.clear-welcome h2 { max-width: 14ch; }
+.clear-welcome canvas.thumb-chart { height: 86px; color: var(--trace); border-color: var(--border); background: var(--surface); }
+.clear-auth .auth-card { justify-self: center; }
+@media (max-width: 1080px) {
+  .clear-layout { grid-template-columns: 145px minmax(0, 1fr); }
+  .clear-path { grid-template-columns: minmax(0, 1fr) minmax(133px, .35fr); }
+}
+@media (max-width: 830px) {
+  .clear-layout { grid-template-columns: minmax(0, 1fr); }
+  .clear-rail { flex-direction: row; flex-wrap: wrap; gap: 8px 14px; align-items: center; padding: 10px; border-right: 0; border-bottom: 1px solid var(--border); }
+  .clear-rail nav { display: flex; flex-wrap: wrap; order: 1; }
+  .clear-identity { margin-left: auto; }
+}
+@media (max-width: 620px) {
+  .clear-rail nav { flex-basis: 100%; }
+  .clear-heading { align-items: start; }
+  .clear-path, .clear-patient, .clear-auth { grid-template-columns: minmax(0, 1fr); }
+  .clear-path :is(.card, .queue-card), .clear-patient :is(.card, .upload-card, .records-card) { grid-area: auto; }
+  .clear-auth { gap: 12px; }
+  .clear-welcome .brand { margin-bottom: 0; }
+}
+.prototype[data-concept="signal"] {
+  --app-bg: #0b1320;
+  --surface: #111d2d;
+  --surface-alt: #19283a;
+  --border: #2b3d52;
+  --ink: #edf6ff;
+  --muted: #a4b7cc;
+  --accent: #6cebd5;
+  --accent-ink: #092924;
+  --accent-soft: #183b42;
+  --accent-strong: #82efdf;
+  --grid: #1d3548;
+  --grid-major: #2d4c60;
+  --trace: #7ce4d1;
+  --waiting-bg: #3d3424;
+  --waiting-ink: #f8d599;
+  --repeat-bg: #432b39;
+  --repeat-ink: #ffc0d5;
+  --radius: 7px;
+  --display: system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --mono: ui-monospace, Menlo, Monaco, Consolas, monospace;
+  color: var(--ink);
+  background: var(--app-bg);
+  container-type: inline-size;
+}
+[data-theme="light"] .prototype[data-concept="signal"] {
+  --app-bg: #e9eff5;
+  --surface: #f7fafd;
+  --surface-alt: #e1ebf3;
+  --border: #becddd;
+  --ink: #12283b;
+  --muted: #465d76;
+  --accent: #00665f;
+  --accent-ink: #fff;
+  --accent-soft: #d7eceb;
+  --accent-strong: #005d56;
+  --grid: #dce9ee;
+  --grid-major: #c4dce0;
+  --trace: #075e59;
+  --waiting-bg: #f9edda;
+  --waiting-ink: #6b4c14;
+  --repeat-bg: #fae8ee;
+  --repeat-ink: #80294c;
+}
+.prototype[data-concept="signal"] .signal-toolbar {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  min-height: 58px;
+  gap: 24px;
+  padding: 0 18px;
+  color: var(--ink);
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+.prototype[data-concept="signal"] .signal-brand {
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
+}
+.prototype[data-concept="signal"] .signal-tools {
+  display: flex;
+  gap: 6px;
+  align-self: stretch;
+  align-items: center;
+}
+.prototype[data-concept="signal"] .signal-nav-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 7px 10px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  color: var(--muted);
+  background: transparent;
+  font: 650 .77rem/1.3 var(--mono);
+  white-space: nowrap;
+}
+.prototype[data-concept="signal"] .signal-nav-button:hover {
+  border-color: var(--border);
+  color: var(--accent-strong);
+  background: var(--surface-alt);
+}
+.prototype[data-concept="signal"] .signal-user {
+  display: flex;
+  min-width: 0;
+  gap: 9px;
+  align-items: center;
+  font-size: .82rem;
+  font-weight: 650;
+}
+.prototype[data-concept="signal"] .signal-user > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.prototype[data-concept="signal"] .signal-workroom {
+  display: grid;
+  grid-template-columns: minmax(186px, 19%) minmax(0, 1fr);
+  align-items: stretch;
+}
+.prototype[data-concept="signal"] .signal-workroom > .queue-card {
+  height: auto;
+  min-width: 0;
+  margin: 0;
+  padding: 16px 12px;
+  border-width: 0 1px 0 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: var(--surface);
+}
+.prototype[data-concept="signal"] .signal-bench {
+  min-width: 0;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  align-content: start;
+}
+.prototype[data-concept="signal"] .signal-case-head {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 11px 16px;
+  padding: 15px 18px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+.prototype[data-concept="signal"] .signal-case-head h1,
+.prototype[data-concept="signal"] .signal-case-head h2 {
+  margin: 0;
+  font: 670 clamp(1.04rem, 2.6vw, 1.53rem)/1.15 var(--mono);
+  letter-spacing: -.045em;
+}
+.prototype[data-concept="signal"] .signal-case-head p {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: .72rem;
+}
+.prototype[data-concept="signal"] .signal-panels {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 12px;
+  padding: 12px;
+}
+.prototype[data-concept="signal"] .signal-panels > .card,
+.prototype[data-concept="signal"] .signal-patient-columns > .card,
+.prototype[data-concept="signal"] .signal-auth > .card {
+  min-width: 0;
+  box-shadow: none;
+}
+.prototype[data-concept="signal"] .signal-panels .card h2,
+.prototype[data-concept="signal"] .signal-panels .card h3,
+.prototype[data-concept="signal"] .signal-workroom > .queue-card h2,
+.prototype[data-concept="signal"] .signal-workroom > .queue-card h3 {
+  letter-spacing: -.024em;
+}
+.prototype[data-concept="signal"] .signal-patient {
+  padding: clamp(18px, 3.5vw, 38px);
+}
+.prototype[data-concept="signal"] .signal-patient-heading {
+  padding-bottom: clamp(16px, 2.8vw, 27px);
+}
+.prototype[data-concept="signal"] .signal-patient-heading h2,
+.prototype[data-concept="signal"] .signal-auth-intro h2 {
+  margin: 0 0 8px;
+  font: 670 clamp(1.72rem, 4vw, 2.75rem)/1.09 var(--display);
+  letter-spacing: -.048em;
+}
+.prototype[data-concept="signal"] .signal-patient-heading p,
+.prototype[data-concept="signal"] .signal-auth-intro p {
+  margin: 0;
+  color: var(--muted);
+  font-size: .92rem;
+  line-height: 1.55;
+}
+.prototype[data-concept="signal"] .signal-patient-columns {
+  display: grid;
+  grid-template-columns: minmax(250px, 1fr) minmax(0, 1.45fr);
+  align-items: start;
+  gap: 16px;
+}
+.prototype[data-concept="signal"] .signal-auth {
+  min-height: 370px;
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(250px, 1fr);
+  align-items: center;
+  gap: clamp(23px, 5vw, 70px);
+  padding: clamp(20px, 5vw, 60px);
+}
+.prototype[data-concept="signal"] .signal-auth-display {
+  margin: 24px 0 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.prototype[data-concept="signal"] .signal-auth-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  color: var(--muted);
+  font: 650 .64rem/1.2 var(--mono);
+  letter-spacing: .025em;
+}
+.prototype[data-concept="signal"] .signal-auth-chart {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: center;
+  height: clamp(80px, 15vw, 125px);
+  border-block: 1px solid var(--border);
+  background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size: 14px 14px;
+}
+.prototype[data-concept="signal"] .signal-auth-chart span {
+  display: block;
+  height: 75%;
+  background: var(--trace);
+  clip-path: polygon(
+    0 60%, 16% 60%, 24% 47%, 33% 60%, 42% 60%,
+    48% 72%, 55% 12%, 64% 87%, 73% 60%,
+    79% 60%, 88% 45%, 97% 60%, 100% 60%,
+    100% 63%, 96% 63%, 88% 49%, 80% 63%,
+    74% 63%, 64% 94%, 55% 21%, 49% 78%,
+    41% 63%, 32% 63%, 24% 51%, 17% 63%, 0 63%
+  );
+}
+@container (min-width: 1120px) {
+  .prototype[data-concept="signal"] .signal-panels {
+    grid-template-columns: minmax(0, 1fr) minmax(240px, 30%);
+  }
+}
+@container (max-width: 670px) {
+  .prototype[data-concept="signal"] .signal-patient-columns,
+  .prototype[data-concept="signal"] .signal-auth {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .prototype[data-concept="signal"] .signal-auth-intro {
+    max-width: 42ch;
+  }
+  .prototype[data-concept="signal"] .signal-auth-display {
+    display: none;
+  }
+  .prototype[data-concept="signal"] .signal-workroom {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .prototype[data-concept="signal"] .signal-workroom > .queue-card {
+    border-width: 0 0 1px;
+  }
+  .prototype[data-concept="signal"] .queue-items {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .prototype[data-concept="signal"] .signal-toolbar {
+    gap: 4px 12px;
+    padding: 9px 12px 3px;
+  }
+  .prototype[data-concept="signal"] .signal-tools {
+    grid-row: 2;
+    grid-column: 1/-1;
+  }
+  .prototype[data-concept="signal"] .signal-user {
+    grid-column: 3;
+    justify-self: end;
+  }
+}
+@container (max-width: 359px) {
+  .prototype[data-concept="signal"] .signal-user > span:last-child {
+    display: none;
+  }
+  .prototype[data-concept="signal"] .signal-panels {
+    padding: 8px;
+  }
+}
+/* Field Notes */
+.prototype[data-concept="field"] {
+  --app-bg: #f4efe4;
+  --surface: #fffcf5;
+  --surface-alt: #ede9dc;
+  --border: #d9d1bf;
+  --ink: #262e23;
+  --muted: #5d6254;
+  --accent: #406344;
+  --accent-ink: #fbfff7;
+  --accent-soft: #e5ecdc;
+  --accent-strong: #315037;
+  --grid: #ece1d1;
+  --grid-major: #e0d0b7;
+  --trace: #3c624a;
+  --waiting-bg: #f6ead3;
+  --waiting-ink: #725121;
+  --repeat-bg: #f5e5e1;
+  --repeat-ink: #773a36;
+  --radius: 12px;
+  --display: Iowan Old Style, Baskerville, 'Palatino Linotype', Georgia, serif;
+  --mono: ui-monospace, 'SF Mono', Consolas, monospace;
+  background: var(--app-bg);
+}
+[data-theme="dark"] .prototype[data-concept="field"] {
+  --app-bg: #222920;
+  --surface: #2c3529;
+  --surface-alt: #353f31;
+  --border: #465242;
+  --ink: #f5edde;
+  --muted: #c2c8b9;
+  --accent: #c7dfb3;
+  --accent-ink: #233520;
+  --accent-soft: #3c5037;
+  --accent-strong: #d9efc7;
+  --grid: #374235;
+  --grid-major: #495846;
+  --trace: #c6ddb5;
+  --waiting-bg: #473c29;
+  --waiting-ink: #efce98;
+  --repeat-bg: #513932;
+  --repeat-ink: #f6bdb0;
+}
+.prototype[data-concept="field"] .field-masthead {
+  min-height: 68px;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 16px;
+  padding: 0 clamp(16px, 4vw, 48px);
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+.prototype[data-concept="field"] .field-brand {
+  width: max-content;
+  max-width: 100%;
+}
+.prototype[data-concept="field"] .field-nav,
+.prototype[data-concept="field"] .field-account {
+  display: flex;
+  align-items: center;
+}
+.prototype[data-concept="field"] .field-nav {
+  gap: clamp(8px, 2vw, 28px);
+}
+.prototype[data-concept="field"] .field-nav button {
+  min-height: 42px;
+  padding: 6px 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: .82rem;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.prototype[data-concept="field"] .field-nav button:hover {
+  color: var(--accent-strong);
+  text-decoration: underline;
+  text-underline-offset: .28em;
+}
+.prototype[data-concept="field"] .field-account {
+  justify-content: flex-end;
+  gap: .6rem;
+  font-size: .82rem;
+  font-weight: 650;
+}
+.prototype[data-concept="field"] .field-page {
+  padding: 0 clamp(16px, 4vw, 48px) clamp(26px, 4vw, 48px);
+}
+.prototype[data-concept="field"] .field-heading {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 1rem 2rem;
+  padding: clamp(24px, 4vw, 44px) 0 19px;
+  margin-bottom: clamp(16px, 3vw, 28px);
+  border-bottom: 1px solid var(--border);
+}
+.prototype[data-concept="field"] .field-section-label {
+  margin: 0 0 .5rem;
+  color: var(--accent-strong);
+  font-size: .72rem;
+  font-weight: 750;
+  letter-spacing: .075em;
+}
+.prototype[data-concept="field"] .field-heading h2,
+.prototype[data-concept="field"] .field-entry-intro h2 {
+  margin: 0;
+  color: var(--ink);
+  font: 500 clamp(2.1rem, 4vw, 3.65rem)/1.03 var(--display);
+  letter-spacing: -.036em;
+}
+.prototype[data-concept="field"] .field-case {
+  padding: 1px 0 1px 18px;
+  border-left: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .65rem 1.2rem;
+}
+.prototype[data-concept="field"] .field-case :is(h1, h2, h3, p) {
+  margin: 0;
+}
+.prototype[data-concept="field"] .field-case :is(h1, h2, h3) {
+  font: 650 1rem/1.3 var(--mono);
+  letter-spacing: 0;
+}
+.prototype[data-concept="field"] .field-intro {
+  margin: .65rem 0 0;
+  color: var(--muted);
+  font-size: .9rem;
+}
+.prototype[data-concept="field"] .field-upload-jump {
+  min-height: 42px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .4rem;
+  padding: .55rem .9rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--accent-strong);
+  background: var(--surface);
+  font: inherit;
+  font-size: .82rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.prototype[data-concept="field"] .field-upload-jump:hover {
+  background: var(--accent-soft);
+}
+.prototype[data-concept="field"] :is(.field-review, .field-patient) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(240px, 32%);
+  align-items: start;
+  gap: clamp(14px, 2.2vw, 24px);
+}
+.prototype[data-concept="field"] .field-review {
+  grid-template-areas: "wave queue" "report queue";
+}
+.prototype[data-concept="field"] .field-review .wave-card { grid-area: wave; }
+.prototype[data-concept="field"] .field-review .queue-card { grid-area: queue; }
+.prototype[data-concept="field"] .field-review .report-card { grid-area: report; }
+.prototype[data-concept="field"] .field-patient {
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 39%);
+}
+.prototype[data-concept="field"] .record-list {
+  position: relative;
+  isolation: isolate;
+}
+.prototype[data-concept="field"] .record-list::before {
+  content: "";
+  position: absolute;
+  inset: 24px auto 24px 16px;
+  border-left: 1px solid var(--border);
+  z-index: -1;
+}
+.prototype[data-concept="field"] .record-row {
+  border-bottom: 0;
+}
+.prototype[data-concept="field"] .record-symbol {
+  border-radius: 50%;
+}
+.prototype[data-concept="field"] .card {
+  box-shadow: none;
+}
+.prototype[data-concept="field"] .card :is(h2, h3) {
+  font-family: var(--display);
+  font-weight: 550;
+  letter-spacing: -.025em;
+}
+.prototype[data-concept="field"] .field-entry {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, min(380px, 45%));
+  gap: clamp(18px, 5vw, 82px);
+  align-items: center;
+  min-height: 360px;
+  padding: clamp(26px, 6vw, 80px);
+}
+.prototype[data-concept="field"] .field-entry-intro p {
+  max-width: 29ch;
+  margin: 1rem 0 0;
+  color: var(--muted);
+  font-size: .95rem;
+  line-height: 1.6;
+}
+.prototype[data-concept="field"] .field-emblem {
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 54px;
+  margin-bottom: 1.4rem;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+.prototype[data-concept="field"] .field-emblem .icon {
+  width: 27px;
+  height: 27px;
+}
+@media (max-width: 740px) {
+  .prototype[data-concept="field"] :is(.field-review, .field-patient, .field-entry) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .prototype[data-concept="field"] .field-review {
+    grid-template-areas: "wave" "queue" "report";
+  }
+  .prototype[data-concept="field"] .field-heading {
+    flex-wrap: wrap;
+    align-items: center;
+  }
+}
+@media (max-width: 550px) {
+  .prototype[data-concept="field"] .field-masthead {
+    grid-template-columns: 1fr auto;
+    align-content: center;
+    gap: 0 10px;
+    padding-top: 8px;
+  }
+  .prototype[data-concept="field"] .field-nav {
+    grid-area: 2 / 1 / 3 / 3;
+    gap: 16px;
+  }
+  .prototype[data-concept="field"] .field-account {
+    grid-area: 1 / 2;
+  }
+  .prototype[data-concept="field"] .field-case {
+    padding-left: 0;
+    border-left: 0;
+  }
+}
+</style>
+</head>
+<body data-theme="light">
+<header class="gallery-bar">
+  <div class="gallery-shell">
+    <div class="gallery-brand"><span id="gallery-brand"></span><small>Design preview</small></div>
+    <div class="segmented theme-switch" role="group" aria-label="Color theme">
+      <button type="button" data-theme-option="light" aria-pressed="true">Light</button>
+      <button type="button" data-theme-option="dark" aria-pressed="false">Dark</button>
+    </div>
+  </div>
+</header>
+<main class="gallery-shell">
+  <header class="gallery-intro">
+    <h1>One workflow. Three directions.</h1>
+    <p>Compare three VitraPulse designs using the same ECG upload and review workflow.</p>
+  </header>
+  <div class="directions" role="group" aria-label="Design direction"></div>
+  <section aria-labelledby="preview-title">
+    <header class="workspace-strip">
+      <div><h2 id="preview-title">Clearline preview</h2><small>Interactive prototype · Fictional data</small></div>
+      <div class="segmented workspace-switch" role="group" aria-label="Preview screen">
+        <button type="button" data-role="doctor" aria-pressed="true">Clinician</button>
+        <button type="button" data-role="patient" aria-pressed="false">Patient</button>
+        <button type="button" data-role="auth" aria-pressed="false">Sign in</button>
+      </div>
+    </header>
+    <div class="prototype" id="prototype" data-concept="clear"></div>
+  </section>
+  <footer class="gallery-foot">Demo changes last until you reload the page.</footer>
+</main>
+<noscript><p class="gallery-shell">Enable JavaScript to switch designs and try the prototype.</p></noscript>
+<script>
+const concepts = [
+  {id: 'clear', title: 'Clearline', note: 'Crisp blue dashboard', preview: 'Recording review', tabs: ['Review', 'Recordings']},
+  {id: 'signal', title: 'Signal Desk', note: 'Precision ECG console', preview: 'ECG-0248 / 12 leads', tabs: ['ECG-0248', 'ECG-0247']},
+  {id: 'field', title: 'Field Notes', note: 'Warm editorial workspace', preview: 'Recording review', tabs: []},
+];
+const leadNames = ['I', 'II', 'III', 'aVR', 'aVL', 'aVF', 'V1', 'V2', 'V3', 'V4', 'V5', 'V6'];
+const statusNames = {waiting: 'Waiting for doctor', ready: 'Report ready', repeat: 'Repeat ECG requested'};
+const sampleFindings = 'Sample review completed. No additional findings documented in this demonstration.';
+const cases = [
+  {id: 'ECG-0248', name: 'Maya Chen', date: '30 Nov 2026', short: '30 Nov', patient: true, status: 'waiting', findings: ''},
+  {id: 'ECG-0247', name: 'Theo Park', date: '29 Nov 2026', short: '29 Nov', status: 'waiting', findings: ''},
+  {id: 'ECG-0239', name: 'Maya Chen', date: '18 Nov 2026', short: '18 Nov', patient: true, status: 'ready', findings: sampleFindings},
+  {id: 'ECG-0238', name: 'Avery Reed', date: '17 Nov 2026', short: '17 Nov', status: 'repeat', findings: ''},
+];
+const state = {
+  concept: 'clear', role: 'doctor', theme: 'light', themeChosen: false, selected: cases[0].id,
+  queue: 'all', lead: null, window: 10, gain: 1, model: false, overlay: '', sample: false,
+  reviewer: '', uploadMessage: '', authRole: 'patient', reportMessage: '', drafts: new Map(),
+};
+const root = document.querySelector('#prototype');
+const activeCase = () => cases.find(item => item.id === state.selected);
+const personName = () => state.role === 'doctor' ? 'Dr. S. Morgan' : 'Maya Chen';
+const escapeHtml = (value) => String(value).replace(/[&<>"']/g, char => (
+  {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[char]
+));
+const icon = (name) => `<canvas class="icon" data-icon="${name}" aria-hidden="true"></canvas>`;
+const brand = () => `<span class="brand"><span class="brand-mark">${icon('pulse')}</span>VitraPulse</span>`;
+const avatar = (initials) => `<span class="avatar" aria-hidden="true">${initials}</span>`;
+const status = (key) => `<span class="status ${key}">${statusNames[key]}</span>`;
+const caseStatus = () => status(activeCase().status);
+const plainButton = (action, title, iconName = '', extra = '') => `
+  <button type="button" class="button ${extra}" data-action="${action}">
+    ${iconName ? icon(iconName) : ''}${title}
+  </button>`;
+function caseHeading() {
+  const item = activeCase();
+  return `<h2>${item.id}</h2><p class="patient-meta">${item.name} · ${item.date}</p>`;
+}
+function caseQueue() {
+  const assigned = cases.filter(item => (item.reviewer || 'Dr. S. Morgan') === personName());
+  const visible = assigned.filter(item => state.queue === 'all' || (
+    state.queue === 'waiting' ? item.status === 'waiting' : item.status !== 'ready'
+  ));
+  const filters = [['all', 'All'], ['waiting', 'Waiting'], ['unsigned', 'Unsigned']];
+  return `<section class="card card-pad queue-card" aria-labelledby="queue-title">
+    <div class="card-head"><h3 id="queue-title">Assigned queue</h3><span class="queue-count">${visible.length}</span></div>
+    <div class="queue-filters" role="group" aria-label="Queue filter">
+      ${filters.map(([value, label]) => `<button type="button" class="button quiet" data-filter="${value}" aria-pressed="${state.queue === value}">${label}</button>`).join('')}
+    </div>
+    <div class="queue-items">
+      ${visible.map(item => `<button class="queue-item" type="button" data-case="${item.id}" aria-pressed="${state.selected === item.id}">
+        <strong>${item.id}</strong><span class="case-date">${item.short}</span>
+        <span class="quiet-text">${item.name}</span>${status(item.status)}
+      </button>`).join('') || '<p>No matching recordings.</p>'}
+    </div>
+  </section>`;
+}
+function waveform() {
+  const channels = state.lead ? [state.lead] : leadNames;
+  return `<section class="card wave-card" aria-labelledby="wave-title">
+    <div class="card-head wave-head">
+      <div><p class="eyeline">12-lead ECG</p><h3 id="wave-title">Original waveform</h3></div>
+      <div class="wave-controls">
+        <label>Window <select id="wave-window" aria-label="Time window">
+          ${[10, 5, 2].map(size => `<option value="${size}" ${state.window === size ? 'selected' : ''}>${size} s</option>`).join('')}
+        </select></label>
+        <label>Scale <select id="wave-gain" aria-label="Display scale">
+          ${[.5, 1, 2].map(gain => `<option value="${gain}" ${state.gain === gain ? 'selected' : ''}>${gain}×</option>`).join('')}
+        </select></label>
+        ${state.lead ? plainButton('all-leads', 'All leads', 'grid') : ''}
+      </div>
+    </div>
+    <div class="lead-grid${state.lead ? ' is-focused' : ''}">
+      ${channels.map(lead => `<figure class="lead-tile">
+        <canvas data-lead-chart="${lead}" role="img" aria-label="Synthetic ECG for lead ${lead}"></canvas>
+        <button class="lead-focus" type="button" data-lead="${lead}" aria-label="${state.lead ? 'Return to all leads' : 'Expand lead ' + lead}">${lead} ${icon('expand')}</button>
+      </figure>`).join('')}
+    </div>
+    <div class="wave-foot"><span>Synthetic sample · Not for clinical use</span><span class="mono">0–${state.window} s · ${state.gain}×</span></div>
+    ${state.overlay ? `<div class="wave-foot"><span>Sample explanation · ${state.overlay}</span>${plainButton('clear-overlay', 'Clear overlay')}</div>` : ''}
+  </section>`;
+}
+const modelValues = [['NORM', 34, 60], ['MI', 15, 55], ['ISCHEMIA', 16, 55], ['STTC', 65, 60], ['BBB', 9, 50], ['OTHER_CD', 23, 55], ['HYP', 13, 55]];
+function reportEditor() {
+  const item = activeCase();
+  const signed = item.status === 'ready';
+  const findings = state.drafts.get(item.id) ?? item.findings;
+  return `<section class="card card-pad report-card" aria-labelledby="report-title">
+    <div class="card-head"><div><h3 id="report-title">Report</h3><p>${signed ? 'Signed report' : 'Clinician findings'}</p></div>${icon('file')}</div>
+    <div class="report-body">
+      <label>Findings <textarea id="findings" placeholder="Document your review…" rows="4" ${signed ? 'readonly' : ''}>${escapeHtml(findings)}</textarea></label>
+      ${signed ? '' : `<div class="control-row">
+        ${plainButton('release', 'Sign and release', 'check', 'primary')}
+        ${plainButton('draft', 'Save draft')}
+        ${plainButton('repeat', 'Request repeat ECG', '', 'quiet')}
+      </div>`}
+      <p class="report-state" id="report-state" role="status">${escapeHtml(state.reportMessage || (findings !== item.findings ? 'Unsaved changes' : ''))}</p>
+    </div>
+    <details class="model-panel" ${state.model ? 'open' : ''}>
+      <summary>Model review</summary>
+      <p>Sample model scores for clinician review.</p>
+      <table class="score-table">
+        <thead><tr><th scope="col">Target</th><th scope="col">Score</th><th scope="col">Cutoff</th><th scope="col">Overlay</th></tr></thead>
+        <tbody>${modelValues.map(([label, score, cutoff]) => `<tr><th scope="row">${label}</th><td>${score}%</td><td>${cutoff}%</td><td><button type="button" class="button quiet" data-overlay="${label}" aria-label="Explain ${label}">Show</button></td></tr>`).join('')}</tbody>
+      </table>
+    </details>
+  </section>`;
+}
+function patientRecords() {
+  return `<section class="card card-pad records-card" aria-labelledby="records-title">
+    <div class="card-head"><div><h3 id="records-title">Recording history</h3><p>Review status and signed reports.</p></div></div>
+    <div class="record-list">
+      ${cases.filter(item => item.patient).map(item => `<article class="record-row">
+        <span class="record-symbol">${icon(item.status === 'ready' ? 'file' : 'pulse')}</span>
+        <div class="record-copy"><strong>${item.id}</strong><small>${item.date} · ${escapeHtml(item.reviewer || 'Dr. S. Morgan')}</small></div>
+        <div class="record-action">${status(item.status)}
+          <button type="button" class="button quiet" data-record="${item.id}" aria-label="${item.status === 'ready' ? 'View signed report' : 'Track recording'} ${item.id}">${item.status === 'ready' ? 'View signed report' : 'Track recording'}${icon('chevron')}</button>
+        </div>
+      </article>`).join('')}
+    </div>
+  </section>`;
+}
+function uploadForm() {
+  return `<section class="card card-pad upload-card" aria-labelledby="upload-title">
+    <div class="card-head"><div><h3 id="upload-title">Upload an ECG</h3><p>Use paired WFDB files from the same recording.</p></div></div>
+    <form class="upload-body" id="demo-upload">
+      <div class="upload-drop">${icon('upload')}
+        ${state.sample ? `<div class="upload-files">
+          <span>${icon('check')} sample-ecg.hea</span><span>${icon('check')} sample-ecg.dat</span>
+        </div>${plainButton('sample-files', 'Remove sample files', '', 'quiet')}` : `
+          <strong>Header and signal files</strong><small>One .hea and one .dat file</small>
+          ${plainButton('sample-files', 'Use sample files')}
+        `}
+      </div>
+      <label>Reviewing doctor
+        <select id="demo-reviewer" required>
+          <option value="">Choose a doctor</option>
+          ${['Dr. S. Morgan', 'Dr. R. Patel'].map(name => `<option ${state.reviewer === name ? 'selected' : ''}>${name}</option>`).join('')}
+        </select>
+      </label>
+      <button type="submit" class="button primary" ${state.sample && state.reviewer ? '' : 'disabled'}>${icon('arrowUp')} Upload sample ECG</button>
+      <p class="upload-message" role="status">${escapeHtml(state.uploadMessage)}</p>
+    </form>
+  </section>`;
+}
+function signInForm() {
+  return `<section class="card card-pad auth-card" aria-labelledby="sign-in-title">
+    <div class="card-head"><div><h3 id="sign-in-title">Sign in</h3><p>Preview VitraPulse with a demo account.</p></div>${icon('lock')}</div>
+    <form class="auth-body" id="demo-sign-in">
+      <label>Workspace <select id="demo-auth-role"><option value="patient" ${state.authRole === 'patient' ? 'selected' : ''}>Patient</option><option value="doctor" ${state.authRole === 'doctor' ? 'selected' : ''}>Clinician</option></select></label>
+      <label>Email <input type="email" value="${state.authRole}@example.test" readonly></label>
+      <label>Password <input type="password" value="demo-password" readonly></label>
+      <button type="submit" class="button primary">Open demo workspace ${icon('arrow')}</button>
+    </form>
+  </section>`;
+}
+function clearView() {
+  const doctor = state.role === 'doctor';
+  if (state.role === 'auth') {
+    return `<div class="clear-auth">
+      <div class="clear-welcome">${brand()}
+        <h2>From ECG to signed report.</h2>
+        <p>Upload a recording and follow its review in one place.</p>
+        <canvas class="thumb-chart" data-sample-chart aria-hidden="true"></canvas>
+      </div>
+      ${signInForm()}
+    </div>`;
+  }
+  const nav = doctor
+    ? plainButton('review', 'Review desk', 'pulse', 'quiet') + plainButton('queue', 'Assigned queue', 'inbox', 'quiet')
+    : plainButton('records', 'My recordings', 'file', 'quiet') + plainButton('upload', 'Upload ECG', 'upload', 'quiet');
+  return `<div class="clear-layout">
+    <aside class="clear-rail">
+      ${brand()}
+      <nav aria-label="Workspace navigation">${nav}</nav>
+      <div class="clear-identity">${avatar(doctor ? 'SM' : 'MC')}<div><strong>${personName()}</strong><small>${doctor ? 'Clinician' : 'Patient'}</small></div></div>
+    </aside>
+    <div class="clear-page">
+      ${doctor ? `<header class="clear-heading"><div><div class="eyeline">Recording review</div>${caseHeading()}</div>${caseStatus()}</header>
+        <div class="clear-path">${waveform()}${caseQueue()}${reportEditor()}</div>`
+      : `<header class="clear-heading"><div><h2>My recordings</h2><p>Upload an ECG and follow its review.</p></div>${plainButton('upload', 'New ECG', 'plus', 'primary')}</header>
+        <div class="clear-patient">${patientRecords()}${uploadForm()}</div>`}
+    </div>
+  </div>`;
+}
+function signalView() {
+  const isDoctor = state.role === 'doctor';
+  const isAuth = state.role === 'auth';
+  const tools = isDoctor
+    ? `<button class="signal-nav-button" type="button" data-action="queue">${icon('inbox')}<span>Queue</span></button>
+       <button class="signal-nav-button" type="button" data-action="review">${icon('pulse')}<span>Recording review</span></button>`
+    : `<button class="signal-nav-button" type="button" data-action="records">${icon('file')}<span>Records</span></button>
+       <button class="signal-nav-button" type="button" data-action="upload">${icon('upload')}<span>Upload ECG</span></button>`;
+  const toolbar = `<header class="signal-toolbar">
+    <div class="signal-brand">${brand()}</div>
+    ${isAuth ? '' : `<nav class="signal-tools" aria-label="Workspace navigation">${tools}</nav>
+    ${isAuth ? '' : `<div class="signal-user">${avatar(isDoctor ? 'SM' : 'MC')}<span>${personName()}</span></div>`}`}
+  </header>`;
+
+  if (isAuth) {
+    return `${toolbar}<div class="signal-auth">
+      <div class="signal-auth-intro">
+        <h2>From ECG to signed report</h2>
+        <p>Upload a recording, track its review, and read the signed report in one place.</p>
+        <div class="signal-auth-display" aria-hidden="true">
+          <div class="signal-auth-meta"><span>LEAD II</span><span>SAMPLE WAVEFORM</span></div>
+          <div class="signal-auth-chart"><span></span><span></span><span></span></div>
+          <div class="signal-auth-meta"><span>0 s</span><span>10 s</span></div>
+        </div>
+      </div>
+      ${signInForm()}
+    </div>`;
+  }
+  if (!isDoctor) {
+    return `${toolbar}<div class="signal-patient">
+      <header class="signal-patient-heading"><h2>My recordings</h2><p>Send a recording to your doctor and follow its progress.</p></header>
+      <div class="signal-patient-columns">${uploadForm()}${patientRecords()}</div>
+    </div>`;
+  }
+  return `${toolbar}<div class="signal-workroom">
+    ${caseQueue()}
+    <div class="signal-bench">
+      <header class="signal-case-head"><div>${caseHeading()}</div>${caseStatus()}</header>
+      <div class="signal-panels">${waveform()}${reportEditor()}</div>
+    </div>
+  </div>`;
+}
+function fieldView() {
+  const clinician = state.role === 'doctor';
+  const entry = state.role === 'auth';
+  const nav = clinician
+    ? '<button type="button" data-action="review">Review</button><button type="button" data-action="queue">Assigned recordings</button>'
+    : '<button type="button" data-action="records">My recordings</button><button type="button" data-action="upload">Upload ECG</button>';
+
+  return `
+    <header class="field-masthead">
+      <div class="field-brand">${brand()}</div>
+      ${entry ? '' : `<nav class="field-nav" aria-label="Workspace">${nav}</nav>`}
+      ${entry ? '' : `<div class="field-account">${avatar(clinician ? 'SM' : 'MC')}<span>${personName()}</span></div>`}
+    </header>
+    ${entry ? `
+      <div class="field-entry">
+        <div class="field-entry-intro">
+          <div class="field-emblem" aria-hidden="true">${icon('pulse')}</div>
+          <h2>Your ECG,<br> from upload to report.</h2>
+          <p>Send a recording to your doctor and return for the signed report.</p>
+        </div>
+        ${signInForm()}
+      </div>
+    ` : clinician ? `
+      <div class="field-page">
+        <header class="field-heading">
+          <div><p class="field-section-label">Clinical workspace</p><h2>Recording review</h2></div>
+          <div class="field-case"><div>${caseHeading()}</div>${caseStatus()}</div>
+        </header>
+        <div class="field-review">
+          ${waveform()}
+          ${caseQueue()}
+          ${reportEditor()}
+        </div>
+      </div>
+    ` : `
+      <div class="field-page">
+        <header class="field-heading field-patient-heading">
+          <div><p class="field-section-label">Patient workspace</p><h2>Your ECG history</h2><p class="field-intro">Follow your recordings from upload through doctor review.</p></div>
+          <button type="button" class="field-upload-jump" data-action="upload">${icon('plus')} New ECG</button>
+        </header>
+        <div class="field-patient">
+          ${patientRecords()}
+          ${uploadForm()}
+        </div>
+      </div>
+    `}
+  `;
+}
+const icons = {
+  pulse: 'M2 12h5l2.5-6 4 12 2.5-6H22',
+  grid: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',
+  inbox: 'M5 4h14l3 10v5H2v-5zM2 14h6l2 2h4l2-2h6',
+  file: 'M6 3h8l4 4v14H6zM14 3v5h4M9 12h6M9 16h6',
+  arrow: 'M4 12h15m-6-6 6 6-6 6',
+  arrowUp: 'M12 19V4m-6 6 6-6 6 6',
+  check: 'm5 12 4 4L19 6',
+  clock: 'M12 2.8a9.2 9.2 0 1 0 0 18.4 9.2 9.2 0 1 0 0-18.4M12 7v5l3 2',
+  plus: 'M12 5v14M5 12h14',
+  expand: 'M8 4H4v4m12-4h4v4M4 16v4h4m12-4v4h-4',
+  upload: 'M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5',
+  lock: 'M5 10h14v10H5zM8 10V7a4 4 0 0 1 8 0v3m-4 4v2',
+  chevron: 'm9 6 6 6-6 6',
+};
+function thumbnail(concept) {
+  const nav = `<span class="thumb-nav">${concept.tabs.map(item => `<span>${item}</span>`).join('')}</span>`;
+  const shellBrand = `<span class="thumb-brand">${icon('pulse')}VitraPulse${concept.id === 'clear' ? nav : ''}</span>`;
+  return `<span class="thumb ${concept.id}" aria-hidden="true">
+    <span class="thumb-window">${shellBrand}${concept.id === 'signal' ? nav : ''}
+      <span class="thumb-main"><strong>${concept.preview}</strong><small>Original waveform</small><canvas class="thumb-chart" data-sample-chart></canvas></span>
+    </span>
+  </span>`;
+}
+document.querySelector('#gallery-brand').innerHTML = brand();
+document.querySelector('.directions').innerHTML = concepts.map(concept => `
+  <button class="direction" type="button" data-concept="${concept.id}" aria-pressed="${concept.id === state.concept}">
+    ${thumbnail(concept)}
+    <span class="direction-summary">
+      <span class="direction-title">${concept.title}${icon('check')}</span>
+      <span class="direction-note">${concept.note}</span>
+    </span>
+  </button>`).join('');
+
+const renderers = {clear: clearView, signal: signalView, field: fieldView};
+const refreshControls = () => {
+  document.body.dataset.theme = state.theme;
+  document.querySelector('#preview-title').textContent = concepts.find(item => item.id === state.concept).title + ' preview';
+  for (const [selector, key, value] of [
+    ['.directions button', 'concept', state.concept],
+    ['.theme-switch button', 'themeOption', state.theme],
+    ['.workspace-switch button', 'role', state.role],
+  ]) {
+    document.querySelectorAll(selector).forEach(button => button.setAttribute('aria-pressed', button.dataset[key] === value));
+  }
+};
+let pendingDraw;
+function scheduleDraw() {
+  cancelAnimationFrame(pendingDraw);
+  pendingDraw = requestAnimationFrame(draw);
+}
+function render(focusSelector = '') {
+  root.dataset.concept = state.concept;
+  refreshControls();
+  root.innerHTML = renderers[state.concept]();
+  if (focusSelector) root.querySelector(focusSelector)?.focus({preventScroll: true});
+  scheduleDraw();
+}
+function context(canvas) {
+  const width = canvas.clientWidth;
+  const height = canvas.clientHeight;
+  if (!width || !height) return null;
+  const ratio = window.devicePixelRatio || 1;
+  canvas.width = Math.round(width * ratio);
+  canvas.height = Math.round(height * ratio);
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+  return {ctx, width, height, style: getComputedStyle(canvas)};
+}
+const peaks = [
+  [.19, .025, .12], [.30, .012, -.17], [.33, .012, .93], [.36, .017, -.34], [.55, .065, .27],
+];
+function sample(time, lead, seed) {
+  const period = .83 + seed * .016;
+  const phase = ((time + .18) % period) / period;
+  const wave = peaks.reduce((value, [center, spread, height]) => value + height * Math.exp(-((phase - center) ** 2) / (2 * spread ** 2)), 0);
+  const scale = [.74, 1, .57, -.67, .52, .73, -.46, .64, 1.02, 1.16, .98, .78][lead];
+  return wave * scale + .022 * Math.sin(time * 3 + lead) + .013 * Math.sin(time * 37 + lead * 2);
+}
+function drawChart(canvas, miniature) {
+  const data = context(canvas);
+  if (!data) return;
+  const {ctx, width, height, style} = data;
+  const color = property => style.getPropertyValue(property).trim();
+  const lead = miniature ? 1 : leadNames.indexOf(canvas.dataset.leadChart);
+  const seed = miniature ? 0 : Number(activeCase().id.slice(-1));
+  const duration = miniature ? 3.4 : state.window;
+  const step = miniature ? 7 : 8;
+  const middle = height * .58;
+  for (const [stride, shade] of [[step, miniature ? color('--thumb-line') || color('--grid') : color('--grid')], [step * 5, color('--grid-major')]]) {
+    if (!shade) continue;
+    ctx.strokeStyle = shade;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let x = .5; x < width; x += stride) {
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, height);
+    }
+    for (let y = .5; y < height; y += stride) {
+      ctx.moveTo(0, y);
+      ctx.lineTo(width, y);
+    }
+    ctx.stroke();
+  }
+  if (!miniature && state.overlay) {
+    ctx.fillStyle = 'rgba(224, 154, 58, .21)';
+    for (const fraction of [.26, .58]) ctx.fillRect(width * fraction, 0, width * .065, height);
+  }
+  ctx.strokeStyle = miniature ? style.color : color('--trace');
+  ctx.lineWidth = miniature ? 1.25 : 1.45;
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  const amplitude = Math.min(height * .38, 52) * (miniature ? 1 : state.gain);
+  for (let x = 0; x <= width; x += .5) {
+    const y = middle - amplitude * sample(x / width * duration, lead, seed);
+    if (x === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  ctx.stroke();
+}
+function draw() {
+  document.querySelectorAll('canvas[data-icon]').forEach(canvas => {
+    const data = context(canvas);
+    if (!data || !icons[canvas.dataset.icon]) return;
+    const {ctx, width, height, style} = data;
+    ctx.scale(width / 24, height / 24);
+    ctx.strokeStyle = style.color;
+    ctx.lineWidth = 1.8;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.stroke(new Path2D(icons[canvas.dataset.icon]));
+  });
+  document.querySelectorAll('canvas[data-sample-chart]').forEach(canvas => drawChart(canvas, true));
+  root.querySelectorAll('canvas[data-lead-chart]').forEach(canvas => drawChart(canvas, false));
+}
+function openDialog(title, content, confirmLabel, onConfirm) {
+  const dialog = document.createElement('dialog');
+  dialog.setAttribute('aria-labelledby', 'demo-dialog-title');
+  dialog.innerHTML = `<h3 id="demo-dialog-title">${title}</h3>${content}<div class="control-row">
+    <form method="dialog" class="control-row">
+      <button type="submit" class="button quiet" value="cancel" autofocus>${confirmLabel ? 'Cancel' : 'Close'}</button>
+      ${confirmLabel ? `<button type="submit" class="button primary" value="confirm">${confirmLabel}</button>` : ''}
+    </form></div>`;
+  root.append(dialog);
+  dialog.addEventListener('close', () => {
+    if (dialog.returnValue === 'confirm') onConfirm?.();
+    dialog.remove();
+  });
+  dialog.showModal();
+  scheduleDraw();
+}
+function showPatientRecord(id) {
+  const item = cases.find(record => record.id === id && record.patient);
+  if (!item) return;
+  const detail = `<p>${item.id} · ${item.date} · ${escapeHtml(item.reviewer || 'Dr. S. Morgan')}</p>`;
+  if (item.status === 'ready') {
+    openDialog('Signed sample report', detail + `<p>${escapeHtml(item.findings)}</p>`);
+    return;
+  }
+  const steps = [
+    ['check', 'Recording uploaded'],
+    ['clock', item.status === 'repeat' ? 'Doctor requested a repeat ECG' : 'Waiting for doctor review'],
+    ['file', 'Signed report appears here after release'],
+  ];
+  openDialog('Recording progress', detail + `<ol class="status-steps">${steps.map(([name, label]) => `<li>${icon(name)}${label}</li>`).join('')}</ol>`);
+}
+function focusCard(selector) {
+  const card = root.querySelector(selector);
+  if (!card) return;
+  card.tabIndex = -1;
+  card.focus({preventScroll: true});
+  card.scrollIntoView({block: 'start'});
+}
+function reportFeedback(message) {
+  state.reportMessage = message;
+  root.querySelector('#report-state').textContent = message;
+}
+function findingsAction(action) {
+  const item = activeCase();
+  const raw = root.querySelector('#findings').value;
+  const findings = raw.trim();
+  if (action !== 'repeat' && !findings) {
+    reportFeedback('Enter findings before saving or releasing.');
+    root.querySelector('#findings').focus();
+    return;
+  }
+  if (action === 'draft') {
+    item.findings = raw;
+    state.drafts.delete(item.id);
+    reportFeedback('Sample draft saved.');
+    return;
+  }
+  const release = action === 'release';
+  openDialog(release ? 'Release this sample report?' : 'Request a repeat sample ECG?',
+    `<p>${release ? 'The signed report will appear in the patient preview.' : 'The patient preview will show that a repeat recording was requested.'}</p>`,
+    release ? 'Release sample report' : 'Request repeat', () => {
+      item.status = release ? 'ready' : 'repeat';
+      if (release) {
+        item.findings = findings;
+        state.drafts.delete(item.id);
+      }
+      state.reportMessage = release ? 'Sample report signed and released.' : 'Sample repeat ECG requested.';
+      render();
+      focusCard('.report-card');
+    });
+}
+const cardActions = {review: '.wave-card', queue: '.queue-card', upload: '.upload-card', records: '.records-card'};
+document.addEventListener('click', event => {
+  const button = event.target.closest('button');
+  if (!button || button.disabled) return;
+  const {concept, themeOption, role, filter, case: caseId, lead, overlay, record, action} = button.dataset;
+  if (concept) {
+    state.concept = concept;
+    if (!state.themeChosen) state.theme = concept === 'signal' ? 'dark' : 'light';
+    render();
+  } else if (themeOption) {
+    state.theme = themeOption;
+    state.themeChosen = true;
+    refreshControls();
+    scheduleDraw();
+  } else if (role) {
+    state.role = role;
+    render();
+  } else if (filter) {
+    state.queue = filter;
+    render(`[data-filter="${filter}"]`);
+  } else if (caseId) {
+    state.selected = caseId;
+    state.lead = null;
+    state.overlay = '';
+    state.reportMessage = '';
+    render(`[data-case="${caseId}"]`);
+    if (innerWidth < 740) focusCard('.wave-card');
+  } else if (lead) {
+    state.lead = state.lead ? null : lead;
+    render(`[data-lead="${lead}"]`);
+  } else if (overlay) {
+    state.overlay = overlay;
+    render();
+    focusCard('.wave-card');
+  } else if (record) {
+    showPatientRecord(record);
+  } else if (action in cardActions) {
+    focusCard(cardActions[action]);
+  } else if (action === 'sample-files') {
+    state.sample = !state.sample;
+    state.uploadMessage = '';
+    render('[data-action="sample-files"]');
+  } else if (action === 'all-leads') {
+    const focusedLead = state.lead;
+    state.lead = null;
+    render(`[data-lead="${focusedLead}"]`);
+  } else if (action === 'clear-overlay') {
+    state.overlay = '';
+    render();
+    focusCard('.wave-card');
+  } else if (['draft', 'repeat', 'release'].includes(action)) {
+    findingsAction(action);
+  }
+});
+root.addEventListener('input', event => {
+  if (event.target.id !== 'findings') return;
+  const item = activeCase();
+  const value = event.target.value;
+  if (value === item.findings) state.drafts.delete(item.id);
+  else state.drafts.set(item.id, value);
+  reportFeedback(value === item.findings ? '' : 'Unsaved changes');
+});
+root.addEventListener('toggle', event => {
+  if (event.target.matches('.model-panel')) state.model = event.target.open;
+}, true);
+root.addEventListener('change', event => {
+  const {id, value} = event.target;
+  if (id === 'wave-window' || id === 'wave-gain') {
+    state[id === 'wave-window' ? 'window' : 'gain'] = Number(value);
+    root.querySelector('.wave-foot .mono').textContent = '0–' + state.window + ' s · ' + state.gain + '×';
+    scheduleDraw();
+  } else if (id === 'demo-reviewer') {
+    state.reviewer = value;
+    root.querySelector('#demo-upload button[type="submit"]').disabled = !(state.sample && state.reviewer);
+  } else if (id === 'demo-auth-role') {
+    state.authRole = value;
+    root.querySelector('#demo-sign-in input[type="email"]').value = value + '@example.test';
+  }
+});
+root.addEventListener('submit', event => {
+  const {id} = event.target;
+  if (id === 'demo-upload') {
+    event.preventDefault();
+    if (!state.sample || !state.reviewer) return;
+    const next = 249 + cases.filter(item => item.demoUpload).length;
+    cases.unshift({id: 'ECG-' + String(next).padStart(4, '0'), name: 'Maya Chen', patient: true, status: 'waiting',
+      reviewer: state.reviewer, findings: '', date: '30 Nov 2026', short: '30 Nov', demoUpload: true});
+    state.sample = false;
+    state.reviewer = '';
+    state.uploadMessage = 'Sample ECG uploaded and added to your recordings.';
+    render();
+    focusCard('.records-card');
+  } else if (id === 'demo-sign-in') {
+    event.preventDefault();
+    state.role = state.authRole;
+    render();
+    document.querySelector(`.workspace-switch [data-role="${state.role}"]`).focus({preventScroll: true});
+  }
+});
+window.addEventListener('resize', scheduleDraw);
+render();
+</script>
+</body>
+</html>
