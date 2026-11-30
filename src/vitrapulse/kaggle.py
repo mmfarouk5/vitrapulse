@@ -2,6 +2,7 @@
 
 import argparse
 import base64
+import hashlib
 import io
 import json
 import re
@@ -9,8 +10,10 @@ import subprocess
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
+from vitrapulse.demographics import FILENAME
 from vitrapulse.experiment import load_experiment
 from vitrapulse.kaggle_runner import commands
+from vitrapulse.models.baseline_cnn import DemographicCNN
 from vitrapulse.preprocess import DEFAULT_OUTPUT
 
 DATASET = "prinintya/ptbxl-103"
@@ -19,6 +22,7 @@ JOB_REFERENCE = re.compile(r"[a-z0-9][a-z0-9-]*/[a-z0-9]+(?:-[a-z0-9]+)*")
 MODULES = (
     "__init__",
     "bundle",
+    "demographics",
     "evaluation",
     "experiment",
     "kaggle_runner",
@@ -105,27 +109,44 @@ def prepare(
         raise ValueError(
             "Preprocessing only does not accept epochs or a training config"
         )
-    load_experiment(config)
+    uses_demographics = (
+        load_experiment(config).architecture == DemographicCNN.architecture
+    )
     slug = job_id.split("/")[1]
     revision = subprocess.check_output(
         ["git", "-C", str(root), "rev-parse", "HEAD"], text=True
     ).strip()
+    files = [
+        "pyproject.toml",
+        "uv.lock",
+        "README.md",
+        ".python-version",
+        *(f"src/vitrapulse/{name}.py" for name in MODULES),
+        *(
+            path.relative_to(root).as_posix()
+            for path in sorted((root / "src/vitrapulse/models").glob("*.py"))
+        ),
+    ]
     payload = io.BytesIO()
     with ZipFile(payload, "w", compression=ZIP_DEFLATED) as archive:
-        for filename in [
-            "pyproject.toml",
-            "uv.lock",
-            "README.md",
-            ".python-version",
-            *(f"src/vitrapulse/{name}.py" for name in MODULES),
-            *(
-                path.relative_to(root).as_posix()
-                for path in sorted((root / "src/vitrapulse/models").glob("*.py"))
-            ),
-        ]:
+        for filename in files:
             archive.write(root / filename, arcname=filename)
         if config is not None:
             archive.write(config, arcname="experiment.toml")
+    source = payload.getvalue()
+    if subprocess.check_output(
+        [
+            "git",
+            "-C",
+            str(root),
+            "status",
+            "--porcelain",
+            "--untracked-files=all",
+            "--",
+            *files,
+        ]
+    ):
+        revision += f"+worktree.{hashlib.sha256(source).hexdigest()[:12]}"
     destination.mkdir(parents=True, exist_ok=True)
     script = "run.py"
     (destination / script).write_text(
@@ -133,7 +154,7 @@ def prepare(
             revision=revision,
             epochs=epochs,
             preprocess_only=preprocess_only,
-            source=base64.b85encode(payload.getvalue()).decode("ascii"),
+            source=base64.b85encode(source).decode("ascii"),
         )
     )
     metadata = {
@@ -146,7 +167,7 @@ def prepare(
         "enable_gpu": True,
         "machine_shape": "NvidiaTeslaT4",
         "enable_internet": True,
-        "dataset_sources": [DATASET] if preprocess_only else [],
+        "dataset_sources": [DATASET] if preprocess_only or uses_demographics else [],
         "competition_sources": [],
         "kernel_sources": [] if preprocess_only else [prepared_source],
     }
@@ -169,6 +190,12 @@ def prepare(
             epochs=epochs,
             config=Path("<staged-config>") if config is not None else None,
             preprocess_only=preprocess_only,
+            metadata_csv=Path("<mounted-ptbxl_database.csv>")
+            if uses_demographics
+            else None,
+            demographics=Path("<temporary-directory>") / FILENAME
+            if uses_demographics
+            else None,
         ),
     }
 

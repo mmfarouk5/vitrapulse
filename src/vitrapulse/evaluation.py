@@ -1,6 +1,7 @@
 """Fit thresholds on validation or evaluate a frozen bundle on the held-out test."""
 
 import argparse
+import hashlib
 import json
 from collections import defaultdict
 from dataclasses import dataclass
@@ -72,9 +73,15 @@ class Predictions:
 def predict(model, dataset: ECGDataset) -> Predictions:
     model.eval()
     scores, labels, masks, patients = [], [], [], []
-    for batch, y, mask, ids in DataLoader(dataset, batch_size=64):
+    device = next(model.parameters()).device
+    for batch, y, mask, ids, *demographics in DataLoader(dataset, batch_size=64):
         scores.append(
-            torch.sigmoid(model(batch.to(next(model.parameters()).device)))
+            torch.sigmoid(
+                model(
+                    batch.to(device),
+                    *(features.to(device) for features in demographics),
+                )
+            )
             .cpu()
             .numpy()
         )
@@ -202,13 +209,21 @@ def validate(
     checkpoint: Path,
     output: Path,
     *,
+    demographics: Path | None = None,
     tracking_uri: str | None = None,
     experiment_name: str | None = None,
     run_name: str | None = None,
 ) -> dict:
-    dataset = ECGDataset(directory, "validation")
     state = torch.load(checkpoint, map_location="cpu", weights_only=True)
     config = state["settings"]
+    if demographics is not None and config.get("demographics") is None:
+        raise ValueError("The checkpoint does not use demographic features")
+    dataset = ECGDataset(
+        directory,
+        "validation",
+        demographics=demographics,
+        demographic_settings=config.get("demographics"),
+    )
     if config["dataset_version"] != dataset.dataset_version:
         raise ValueError("Validation dataset differs from training dataset")
     model = model_from_settings(config)
@@ -261,12 +276,21 @@ def validate_model(
                 "model_config": model.model_config,
                 "dataset_version": dataset.dataset_version,
                 "code_revision": config["code_revision"],
+                **(
+                    {"demographics": config["demographics"]}
+                    if "demographics" in config
+                    else {}
+                ),
             },
         )
         data = predict(model, dataset)
         thresholds, reasons = fit_thresholds(data)
         meta = metadata(
-            thresholds, dataset.dataset_version, config["code_revision"], model=model
+            thresholds,
+            dataset.dataset_version,
+            config["code_revision"],
+            model=model,
+            demographics=config.get("demographics"),
         )
         meta.update(
             threshold_policy=reasons,
@@ -297,6 +321,45 @@ def validate_model(
     return report
 
 
+def compare_baseline(report: dict, path: Path) -> dict:
+    """Compare aggregate test metrics from the same labeled ECG cohort."""
+    encoded = path.read_bytes()
+    baseline = json.loads(encoded)
+    if (
+        baseline.get("split") != "test"
+        or baseline.get("dataset_version", report["dataset_version"])
+        != report["dataset_version"]
+    ):
+        raise ValueError("Expected a baseline test report for the same dataset")
+
+    def difference(candidate, reference):
+        if candidate is None or reference is None:
+            return None
+        return candidate - reference
+
+    per_target = {}
+    for label, current in report["per_target"].items():
+        previous = baseline.get("per_target", {}).get(label)
+        if previous is None or any(
+            current[key] != previous.get(key)
+            for key in ("support", "positives", "negatives", "masked")
+        ):
+            raise ValueError("Baseline test report has different per-label support")
+        per_target[label] = {
+            key: difference(current[key], previous[key]) for key in METRICS
+        }
+
+    return {
+        "report_sha256": hashlib.sha256(encoded).hexdigest(),
+        "mlflow_run_id": baseline.get("mlflow_run_id"),
+        "macro_delta": {
+            key: difference(values["value"], baseline["macro"][key]["value"])
+            for key, values in report["macro"].items()
+        },
+        "per_target_delta": per_target,
+    }
+
+
 def held_out(
     directory: Path,
     bundle: Path,
@@ -304,12 +367,21 @@ def held_out(
     repetitions: int,
     seed: int,
     *,
+    demographics: Path | None = None,
+    baseline_report: Path | None = None,
     tracking_uri: str | None = None,
     experiment_name: str | None = None,
     run_name: str | None = None,
 ) -> None:
     model, meta = load_bundle(bundle)
-    dataset = ECGDataset(directory, "test")
+    if demographics is not None and meta.get("demographics") is None:
+        raise ValueError("The frozen bundle does not use demographic features")
+    dataset = ECGDataset(
+        directory,
+        "test",
+        demographics=demographics,
+        demographic_settings=meta.get("demographics"),
+    )
     if meta["dataset_version"] != dataset.dataset_version:
         raise ValueError("Test dataset differs from frozen bundle dataset")
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -331,10 +403,18 @@ def held_out(
                 "code_revision": meta["code_revision"],
                 "bootstrap_repetitions": repetitions,
                 "seed": seed,
+                **(
+                    {"demographics": meta["demographics"]}
+                    if "demographics" in meta
+                    else {}
+                ),
             },
         )
         data = predict(model, dataset)
         report = metrics(data, meta["thresholds"])
+        report["dataset_version"] = dataset.dataset_version
+        if baseline_report is not None:
+            report["baseline_comparison"] = compare_baseline(report, baseline_report)
         report["patient_bootstrap"] = bootstrap(
             data, meta["thresholds"], repetitions, seed
         )
@@ -354,10 +434,13 @@ def main():
     commands = parser.add_subparsers(dest="command", required=True)
     val = commands.add_parser("validate")
     val.add_argument("--dataset", type=Path, required=True)
+    val.add_argument("--demographics", type=Path)
     val.add_argument("--checkpoint", type=Path, required=True)
     val.add_argument("--output", type=Path, required=True)
     test = commands.add_parser("test")
     test.add_argument("--dataset", type=Path, required=True)
+    test.add_argument("--demographics", type=Path)
+    test.add_argument("--baseline-report", type=Path)
     test.add_argument("--bundle", type=Path, required=True)
     test.add_argument("--output", type=Path, required=True)
     test.add_argument("--bootstrap", type=int, default=1000)
@@ -371,7 +454,13 @@ def main():
         config = load_experiment(args.config)
         tracking = with_overrides(config.tracking, args, TRACKING_OPTIONS)
         if args.command == "validate":
-            validate(args.dataset, args.checkpoint, args.output, **tracking)
+            validate(
+                args.dataset,
+                args.checkpoint,
+                args.output,
+                demographics=args.demographics,
+                **tracking,
+            )
         else:
             held_out(
                 args.dataset,
@@ -379,6 +468,8 @@ def main():
                 args.output,
                 args.bootstrap,
                 args.seed,
+                demographics=args.demographics,
+                baseline_report=args.baseline_report,
                 **tracking,
             )
     except (OSError, ValueError) as error:

@@ -3,6 +3,7 @@
 import torch
 from torch import nn
 
+from vitrapulse.demographics import FEATURE_ORDER
 from vitrapulse.labels import LABEL_ORDER
 from vitrapulse.signals import LEAD_ORDER
 
@@ -32,6 +33,7 @@ def _check_input(signal: torch.Tensor) -> None:
 
 class BaselineCNN(nn.Module):
     architecture = "baseline-cnn-v1"
+    demographic_features = 0
 
     def __init__(
         self,
@@ -91,13 +93,27 @@ class BaselineCNN(nn.Module):
             inputs = width
         self.features = nn.Sequential(*blocks, nn.AdaptiveAvgPool1d(1))
         self.project = nn.Sequential(
-            nn.Linear(inputs, hidden_features),
+            nn.Linear(inputs + self.demographic_features, hidden_features),
             nn.ReLU(),
             nn.Dropout(classifier_dropout),
         )
         self.head = nn.Linear(hidden_features, len(LABEL_ORDER))
 
-    def forward(self, signal: torch.Tensor) -> torch.Tensor:
+    def _pooled_features(self, signal: torch.Tensor) -> torch.Tensor:
         _check_input(signal)
-        features = self.features(signal).squeeze(-1)
+        return self.features(signal).squeeze(-1)
+
+    def forward(self, signal: torch.Tensor) -> torch.Tensor:
+        features = self._pooled_features(signal)
         return self.head(self.project(features))
+
+
+class DemographicCNN(BaselineCNN):
+    architecture = "baseline-cnn-age-sex-v1"
+    demographic_features = len(FEATURE_ORDER)
+
+    def forward(self, signal: torch.Tensor, demographics: torch.Tensor) -> torch.Tensor:
+        features = self._pooled_features(signal)
+        if demographics.shape != (signal.shape[0], self.demographic_features):
+            raise ValueError("Expected [batch, 2] age and sex features")
+        return self.head(self.project(torch.cat((features, demographics), dim=1)))

@@ -6,17 +6,27 @@ from tempfile import NamedTemporaryFile
 
 import torch
 
+from vitrapulse.demographics import validate_transform
 from vitrapulse.labels import LABEL_ORDER, MAPPING_VERSION
 from vitrapulse.model import SIGNAL_SETTINGS
 from vitrapulse.models import DEFAULT_ARCHITECTURE, model_from_settings
-from vitrapulse.models.baseline_cnn import BaselineCNN, baseline_defaults
+from vitrapulse.models.baseline_cnn import (
+    BaselineCNN,
+    DemographicCNN,
+    baseline_defaults,
+)
 from vitrapulse.preprocess import PREPROCESSING_VERSION
 
 
 def metadata(
-    thresholds, dataset_version: str, code_revision: str, *, model=None
+    thresholds,
+    dataset_version: str,
+    code_revision: str,
+    *,
+    model=None,
+    demographics: dict | None = None,
 ) -> dict:
-    return {
+    settings = {
         "format_version": 1,
         "architecture": model.architecture
         if model is not None
@@ -32,6 +42,9 @@ def metadata(
         "dataset_version": dataset_version,
         "code_revision": code_revision,
     }
+    if demographics is not None:
+        settings["demographics"] = deepcopy(demographics)
+    return settings
 
 
 def _validate(meta: dict) -> None:
@@ -45,6 +58,10 @@ def _validate(meta: dict) -> None:
         raise ValueError("Incompatible bundle preprocessing settings or version")
     if meta.get("format_version") != 1 or "architecture" not in meta:
         raise ValueError("Unsupported model bundle format or architecture")
+    if meta["architecture"] == DemographicCNN.architecture:
+        validate_transform(meta.get("demographics"))
+    elif "demographics" in meta:
+        raise ValueError("Unexpected demographic settings for this bundle")
     thresholds = meta.get("thresholds")
     if (
         not isinstance(thresholds, list)

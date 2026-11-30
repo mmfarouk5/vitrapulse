@@ -15,6 +15,7 @@ DATABASE = "ptbxl_database.csv"
 STATEMENTS = "scp_statements.csv"
 EXPECTED_SPLITS = {"train": 17418, "validation": 2183, "test": 2198}
 EXPECTED_PATIENTS = 18869
+DEMOGRAPHIC_AGE_CAP = 90
 
 
 @dataclass(frozen=True)
@@ -132,6 +133,33 @@ def read_metadata(dataset_root: str | Path) -> Metadata:
     return Metadata(
         records, statements, {DATABASE: database_hash, STATEMENTS: dictionary_hash}
     )
+
+
+def read_demographics(path: Path) -> tuple[dict[int, tuple[int, int, int]], str]:
+    """Read the official fold, age and recorded sex by ECG ID."""
+    rows, checksum = _table(path, {"ecg_id", "strat_fold", "age", "sex"})
+    records = {}
+    for row in rows:
+        location = f"{path.name} line {rows.line_num}"
+        if None in row or None in row.values():
+            raise ValueError(f"{location}: wrong number of fields")
+        if not re.fullmatch(r"[0-9]+", row["ecg_id"]):
+            raise ValueError(f"{location}: invalid ecg_id")
+        ecg_id = int(row["ecg_id"])
+        if ecg_id in records:
+            raise ValueError(f"{location}: duplicate ecg_id")
+        fold, age, sex = (row[field].strip() for field in ("strat_fold", "age", "sex"))
+        if (
+            not re.fullmatch(r"[1-9]|10", fold)
+            or not re.fullmatch(r"[0-9]+(?:\.0+)?", age)
+            or sex not in {"0", "1"}
+        ):
+            raise ValueError(f"{location}: invalid fold, age or sex")
+        years = int(age.partition(".")[0])
+        if not (0 <= years <= 89 or 300 <= years <= 399):
+            raise ValueError(f"{location}: invalid PTB-XL age")
+        records[ecg_id] = (int(fold), min(years, DEMOGRAPHIC_AGE_CAP), int(sex))
+    return records, checksum
 
 
 def main() -> None:

@@ -13,6 +13,7 @@ TRAINING_OPTIONS = {
     "learning_rate": float,
     "weight_decay": float,
     "device": str,
+    "expected_dataset_version": str,
 }
 TRACKING_OPTIONS = {"tracking_uri": str, "experiment_name": str, "run_name": str}
 

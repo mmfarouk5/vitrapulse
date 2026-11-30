@@ -9,7 +9,11 @@ import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from vitrapulse.demographics import FILENAME
+from vitrapulse.experiment import load_experiment
+from vitrapulse.models.baseline_cnn import DemographicCNN
 from vitrapulse.preprocess import DEFAULT_OUTPUT, INDEX, MANIFEST, SIGNALS
+from vitrapulse.ptbxl import DATABASE
 
 
 def synthetic_release(root: Path) -> None:
@@ -34,6 +38,8 @@ def synthetic_release(root: Path) -> None:
                 "filename_lr",
                 "filename_hr",
                 "scp_codes",
+                "age",
+                "sex",
             ]
         )
         for ecg_id, fold in enumerate((1, 2, 9, 9, 10, 10), 1):
@@ -47,6 +53,8 @@ def synthetic_release(root: Path) -> None:
                     f"records100/00000/{stem}",
                     f"records500/00000/{ecg_id:05d}_hr",
                     str({code: 100}),
+                    300 if ecg_id == 1 else 40 + ecg_id,
+                    ecg_id % 2,
                 ]
             )
             phase = np.arange(1000)[:, None] * (0.024 + 0.001 * ecg_id)
@@ -76,6 +84,8 @@ def commands(
     epochs=None,
     config=None,
     preprocess_only=False,
+    metadata_csv=None,
+    demographics=None,
 ):
     stages = []
     if raw is not None:
@@ -92,6 +102,22 @@ def commands(
         stages.append(prep)
     if preprocess_only:
         return stages
+    if demographics is not None:
+        stages.append(
+            [
+                "-m",
+                "vitrapulse.demographics",
+                "--metadata-csv",
+                str(metadata_csv),
+                "--dataset",
+                str(processed),
+                "--output",
+                str(demographics),
+            ]
+        )
+    demographic_args = (
+        ["--demographics", str(demographics)] if demographics is not None else []
+    )
     config_args = ["--config", str(config)] if config is not None else []
     epoch_args = ["--epochs", str(epochs)] if epochs is not None else []
     stages.append(
@@ -108,6 +134,7 @@ def commands(
             "cpu" if fixture else "cuda",
             "--code-revision",
             revision,
+            *demographic_args,
             *config_args,
             *epoch_args,
         ]
@@ -148,6 +175,12 @@ def main():
         parser.error("Choose positive epochs and only one data source")
     if args.preprocess_only and (args.epochs is not None or args.config is not None):
         parser.error("Preprocessing only does not accept epochs or a training config")
+    try:
+        uses_demographics = (
+            load_experiment(args.config).architecture == DemographicCNN.architecture
+        )
+    except (OSError, ValueError) as error:
+        parser.error(str(error))
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory() as workspace:
@@ -159,7 +192,7 @@ def main():
         elif args.dataset_root:
             raw = args.dataset_root.resolve()
         elif args.preprocess_only:
-            databases = sorted(args.input_root.rglob("ptbxl_database.csv"))
+            databases = sorted(args.input_root.rglob(DATABASE))
             if len(databases) != 1:
                 parser.error("Expected one mounted release; specify --dataset-root")
             raw = databases[0].parent
@@ -172,6 +205,17 @@ def main():
                 processed = mounted_prepared_dataset(args.input_root)
             except ValueError as error:
                 parser.error(str(error))
+        metadata_csv = None
+        if uses_demographics:
+            if raw is not None:
+                metadata_csv = raw / DATABASE
+            else:
+                databases = list(args.input_root.rglob(DATABASE))
+                if len(databases) != 1:
+                    parser.error(
+                        "Attach one PTB-XL 1.0.3 release for the demographic CSV"
+                    )
+                metadata_csv = databases[0]
         stages = commands(
             raw,
             processed,
@@ -181,6 +225,8 @@ def main():
             epochs=args.epochs,
             config=args.config.resolve() if args.config else None,
             preprocess_only=args.preprocess_only,
+            metadata_csv=metadata_csv,
+            demographics=work / FILENAME if uses_demographics else None,
         )
         if args.preprocess_only:
             if subprocess.call([sys.executable, *stages[0]]):

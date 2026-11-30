@@ -1,0 +1,20 @@
+architecture = "baseline-cnn-age-sex-v1"
+
+[model]
+channels = [32, 64, 128, 128]
+kernel_size = 3
+hidden_features = 64
+batch_norm = true
+feature_dropout = 0.1
+classifier_dropout = 0.3
+
+[training]
+epochs = 15
+seed = 42
+batch_size = 32
+learning_rate = 0.001
+weight_decay = 0.0001
+expected_dataset_version = "ptbxl-1.0.3/43440686e0826e27cc73de5394e7a603a54a3ca4239bde9521eb61a871f063d1/d8a067260d90cfdd65c53c7f95ef0a7fb879a7afaade1a0347a90476f4276448"
+
+[tracking]
+experiment_name = "vitrapulse-baseline-cnn-age-sex"

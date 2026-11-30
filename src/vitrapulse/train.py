@@ -33,9 +33,9 @@ from vitrapulse.tracking import (
 )
 
 
-def step(model, optimizer, signal, targets):
+def step(model, optimizer, signal, targets, *demographics):
     optimizer.zero_grad(set_to_none=True)
-    loss = F.binary_cross_entropy_with_logits(model(signal), targets)
+    loss = F.binary_cross_entropy_with_logits(model(signal, *demographics), targets)
     loss.backward()
     optimizer.step()
     return loss.detach().item()
@@ -46,9 +46,13 @@ def validation_loss(model, loader, device):
     model.eval()
     total = 0.0
     entries = 0
-    for signal, targets, _, _ in loader:
+    for signal, targets, _, _, *demographics in loader:
         loss = F.binary_cross_entropy_with_logits(
-            model(signal.to(device)), targets.to(device), reduction="sum"
+            model(
+                signal.to(device), *(features.to(device) for features in demographics)
+            ),
+            targets.to(device),
+            reduction="sum",
         )
         total += loss.item()
         entries += targets.numel()
@@ -71,6 +75,8 @@ def train(
     device: str = "cpu",
     architecture: str = DEFAULT_ARCHITECTURE,
     model_config: dict | None = None,
+    demographics: Path | None = None,
+    expected_dataset_version: str | None = None,
     tracking_uri: str | None = None,
     experiment_name: str | None = None,
     run_name: str | None = None,
@@ -91,14 +97,31 @@ def train(
         raise ValueError("A CUDA device is required for this training run")
     torch.manual_seed(seed)
     model = build_model(architecture, model_config).to(device)
-    dataset = ECGDataset(directory, "train", require_complete_labels=True)
+    if bool(model.demographic_features) != (demographics is not None):
+        raise ValueError(
+            "Select the age-and-sex architecture together with --demographics"
+        )
+    dataset = ECGDataset(
+        directory, "train", require_complete_labels=True, demographics=demographics
+    )
+    if (
+        expected_dataset_version is not None
+        and dataset.dataset_version != expected_dataset_version
+    ):
+        raise ValueError("Training dataset differs from the expected baseline dataset")
     loader = DataLoader(
         dataset,
         batch_size=batch_size,
         shuffle=True,
         generator=torch.Generator().manual_seed(seed),
     )
-    validation = ECGDataset(directory, "validation", require_complete_labels=True)
+    validation = ECGDataset(
+        directory,
+        "validation",
+        require_complete_labels=True,
+        demographics=demographics,
+        demographic_settings=dataset.demographic_settings,
+    )
     validation_loader = DataLoader(
         validation, batch_size=batch_size, generator=torch.Generator().manual_seed(seed)
     )
@@ -122,6 +145,8 @@ def train(
         "split_policy": SPLIT_POLICY,
         "selection_metric": "validation_bce",
     }
+    if dataset.demographic_settings is not None:
+        settings["demographics"] = dataset.demographic_settings
     with tracked_run(
         tracking_output,
         "training",
@@ -147,12 +172,13 @@ def train(
             started = monotonic()
             total = 0.0
             entries = updates = 0
-            for signal, labels, _, _ in loader:
+            for signal, labels, _, _, *demographics_batch in loader:
                 loss = step(
                     model,
                     optimizer,
                     signal.to(device),
                     labels.to(device),
+                    *(features.to(device) for features in demographics_batch),
                 )
                 total += loss * labels.numel()
                 entries += labels.numel()
@@ -214,6 +240,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", type=Path, help="TOML experiment settings")
     parser.add_argument("--dataset", type=Path, required=True)
+    parser.add_argument("--demographics", type=Path)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--tracking-directory", type=Path)
     add_options(parser, TRAINING_OPTIONS | TRACKING_OPTIONS)
@@ -232,6 +259,7 @@ def main():
             args.output,
             architecture=config.architecture,
             model_config=config.model,
+            demographics=args.demographics,
             code_revision=revision,
             tracking_directory=args.tracking_directory,
             **with_overrides(config.training, args, TRAINING_OPTIONS),

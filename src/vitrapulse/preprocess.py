@@ -53,6 +53,11 @@ INDEX = "index.jsonl"
 MANIFEST = "manifest.json"
 
 
+def dataset_version(manifest: dict) -> str:
+    checksums = manifest["sha256"]
+    return f"ptbxl-{manifest['release']}/{checksums[INDEX]}/{checksums[SIGNALS]}"
+
+
 @dataclass
 class SplitCounts:
     records: int = 0

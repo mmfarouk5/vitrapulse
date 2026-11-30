@@ -1,9 +1,12 @@
 """Resolve the architectures supported by training and inference."""
 
-from vitrapulse.models.baseline_cnn import BaselineCNN
+from vitrapulse.models.baseline_cnn import BaselineCNN, DemographicCNN
 
 DEFAULT_ARCHITECTURE = BaselineCNN.architecture
-ARCHITECTURES = {BaselineCNN.architecture: BaselineCNN}
+ARCHITECTURES = {
+    BaselineCNN.architecture: BaselineCNN,
+    DemographicCNN.architecture: DemographicCNN,
+}
 
 
 def build_model(architecture: str, model_config: dict | None = None):
