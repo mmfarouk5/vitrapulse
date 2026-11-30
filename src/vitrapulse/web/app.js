@@ -255,13 +255,11 @@ async function navigate(id, intent, view) {
 function focusWorkspaceSection(id) {
   const section = workspace.querySelector('#' + id);
   if (!section) return;
-  if (user.role === 'patient') {
-    workspace.querySelector('[data-nav-current]')?.removeAttribute('data-nav-current');
-    section.setAttribute('data-nav-current', '');
-    for (const button of [listButton, taskButton]) {
-      if (button.dataset.section === id) button.setAttribute('aria-current', 'location');
-      else button.removeAttribute('aria-current');
-    }
+  workspace.querySelector('[data-nav-current]')?.removeAttribute('data-nav-current');
+  section.setAttribute('data-nav-current', '');
+  for (const button of [listButton, taskButton]) {
+    if (button.dataset.section === id) button.setAttribute('aria-current', 'location');
+    else button.removeAttribute('aria-current');
   }
   const focus = section.querySelector('#pair:enabled') || section;
   focus.focus({preventScroll: true});
@@ -292,7 +290,10 @@ async function showWorkspace(intent) {
   for (const [button, target] of [[listButton, listSection], [taskButton, taskSection]]) {
     button.dataset.section = target;
     button.removeAttribute('aria-current');
-    button.onclick = () => inSettings ? navigate(id, target) : focusWorkspaceSection(target);
+    button.onclick = () => {
+      if (inSettings || (doctor && target === taskSection && !id)) return navigate(id, target);
+      focusWorkspaceSection(target);
+    };
   }
   if (inSettings) settings.setAttribute('aria-current', 'page');
   else settings.removeAttribute('aria-current');
@@ -325,7 +326,7 @@ async function showWorkspace(intent) {
     const jump = [listSection, taskSection].includes(intent);
     if (!doctor && jump) focusWorkspaceSection(intent);
     await rendering;
-    if (doctor && jump && !signal.aborted) focusWorkspaceSection(intent);
+    if (doctor && jump && !signal.aborted) focusWorkspaceSection(id ? intent : listSection);
   } catch (error) {
     if (!signal.aborted) {
       const notice = document.createElement('p');

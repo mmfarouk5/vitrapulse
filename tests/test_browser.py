@@ -301,6 +301,51 @@ def test_patient_toolbar_and_file_picker(live_workflow, browser):
     expect(picker).to_be_focused()
 
 
+def test_doctor_toolbar_opens_first_visible_case(live_workflow, browser):
+    doctor = sign_in(browser, live_workflow, "doctor")
+    toolbar = doctor.get_by_role("navigation", name="Workspace navigation")
+    queue_button = toolbar.get_by_role("button", name="Queue", exact=True)
+    review_button = toolbar.get_by_role("button", name="Recording review")
+    queue = doctor.get_by_role("navigation", name="Assigned recordings")
+    review = doctor.get_by_role("region", name="Recording review")
+
+    review_button.click()
+    expect(queue).to_be_focused()
+    expect(queue.get_by_text("No recordings yet.")).to_be_visible()
+
+    patient = sign_in(browser, live_workflow, "patient")
+    waiting = upload(patient, live_workflow["files"])
+    live_workflow["work"]()
+    patient.get_by_role("button", name="Refresh").click()
+    expect(patient.get_by_role("heading", name="Waiting for doctor")).to_be_visible()
+    received = upload(patient, live_workflow["files"])
+    assert received != waiting
+    queue.get_by_role("button", name="Refresh").click()
+    queue.get_by_role("checkbox", name="Waiting for doctor (1)").check()
+    expect(
+        queue.get_by_role("link", name=f"ECG {received}", exact=False)
+    ).to_have_count(0)
+
+    review_button.click()
+    expect(review.get_by_role("heading", name=f"ECG {waiting}")).to_be_visible()
+    expect(review).to_be_focused()
+    assert parse_qs(urlsplit(doctor.url).query)["recording"] == [waiting]
+
+    findings = review.get_by_label("Findings")
+    findings.fill("Unsaved fixture findings")
+    for width in (1280, 390):
+        doctor.set_viewport_size({"width": width, "height": 700})
+        queue_button.click()
+        expect(queue_button).to_have_attribute("aria-current", "location")
+        expect(queue).to_be_focused()
+        expect(queue).to_be_in_viewport()
+        review_button.click()
+        expect(review_button).to_have_attribute("aria-current", "location")
+        expect(review).to_be_focused()
+        expect(review.get_by_role("heading", name=f"ECG {waiting}")).to_be_in_viewport()
+        expect(findings).to_have_value("Unsaved fixture findings")
+
+
 def test_patient_selects_reviewer_and_doctor_hides_signed_reports(
     live_workflow, browser
 ):

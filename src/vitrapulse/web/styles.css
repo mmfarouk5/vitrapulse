@@ -245,6 +245,8 @@ input[type=radio], input[type=checkbox] { width: auto; margin: 0; accent-color: 
 
 .doctor-columns { display: grid; grid-template-columns: minmax(192px, 19%) minmax(0, 1fr); min-height: calc(100vh - 58px); }
 .queue { min-width: 0; padding: 16px 12px; border-right: 1px solid var(--border); background: var(--surface); }
+.doctor-columns > [data-nav-current] { scroll-margin-top: 4rem; }
+.queue[data-nav-current], #case[data-nav-current] > .case-heading { box-shadow: inset 0 0 0 1px var(--accent-strong); }
 .queue h1 { font-size: 1rem; }
 .queue-count { padding: 3px 6px; border-radius: 5px; background: var(--surface-alt); color: var(--muted); font: 650 .69rem var(--mono); }
 .queue-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin-block: 10px; }
@@ -450,6 +452,8 @@ dialog::backdrop { background: #091923a8; }
   .auth-layout { justify-items: center; }
   .auth-art { width: min(100%, 420px); }
   .queue { border-right: 0; border-bottom: 1px solid var(--border); }
+  .doctor-columns > .queue[data-nav-current] { scroll-margin-top: 6rem; }
+  .doctor-columns > #case[data-nav-current] { scroll-margin-top: .75rem; }
   .queue-items { grid-template-columns: repeat(2, minmax(0, 1fr)); max-height: 11rem; }
   .queue-items > :only-child { grid-column: 1 / -1; }
   .patient-columns.selected .upload-panel { order: 2; }

@@ -34,7 +34,7 @@ function renderScores(container, scores, explain) {
   container.replaceChildren(table);
 }
 
-export async function render({root, api, id, user, navigate, signal, setLeaveGuard}) {
+export async function render({root, api, id, user, navigate, signal, intent, setLeaveGuard}) {
   root.innerHTML = `
     <div class="doctor-columns">
       <nav class="queue" id="assigned-queue" aria-labelledby="queue-title" tabindex="-1">
@@ -49,6 +49,7 @@ export async function render({root, api, id, user, navigate, signal, setLeaveGua
       <section id="case" aria-label="Recording review" tabindex="-1"></section>
     </div>`;
   let queue = [];
+  let visible = [];
   const filter = root.querySelector('#waiting');
   const hideSigned = root.querySelector('#hide-signed');
   const hideSignedKey = 'vitrapulse.hideSigned.' + user.id;
@@ -58,12 +59,12 @@ export async function render({root, api, id, user, navigate, signal, setLeaveGua
     const waiting = queue.filter(record => record.status === 'Waiting for doctor');
     root.querySelector('#count').textContent = waiting.length;
     const cases = root.querySelector('#cases');
-    const visible = filter.checked ? waiting :
+    visible = filter.checked ? waiting :
       hideSigned.checked ? queue.filter(record => record.status !== 'Report ready') : queue;
     const total = root.querySelector('#queue-total');
     total.textContent = visible.length;
     total.setAttribute('aria-label', visible.length + ' recordings shown');
-    recordingList(cases, visible, id, navigate);
+    recordingList(cases, visible, id, recording => navigate(recording, 'case'));
     if (filter.checked && !visible.length) cases.textContent = 'No recordings waiting for a doctor.';
     else if (hideSigned.checked && !visible.length && queue.length) cases.textContent = 'No unsigned recordings.';
   }
@@ -89,6 +90,7 @@ export async function render({root, api, id, user, navigate, signal, setLeaveGua
   if (signal.aborted) return;
   const panel = root.querySelector('#case');
   if (!id) {
+    if (intent === 'case' && visible.length) return navigate(visible[0].id, 'case');
     panel.innerHTML = `<header class="case-heading">
       <h2>Recording review</h2>
       <p class="muted">Select an assigned recording to review.</p>
