@@ -104,7 +104,7 @@ button:hover:enabled, button[aria-pressed=true] { border-color: var(--accent-str
 .bar { background: var(--surface); border-bottom: 1px solid var(--border); }
 .bar-inner {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   min-height: 58px;
   gap: 8px 24px;
@@ -120,8 +120,7 @@ button:hover:enabled, button[aria-pressed=true] { border-color: var(--accent-str
   background: currentColor;
   clip-path: polygon(0 56%, 23% 56%, 38% 13%, 58% 74%, 72% 49%, 100% 49%, 100% 59%, 77% 59%, 56% 95%, 38% 37%, 29% 66%, 0 66%);
 }
-.workspace-nav, .account, .identity { display: flex; align-items: center; min-width: 0; gap: 6px; }
-.workspace-nav { flex-wrap: wrap; }
+.workspace-nav { display: flex; flex-wrap: wrap; align-items: center; min-width: 0; gap: 6px; }
 .workspace-nav button {
   border-color: transparent;
   background: transparent;
@@ -130,9 +129,27 @@ button:hover:enabled, button[aria-pressed=true] { border-color: var(--accent-str
 }
 .workspace-nav button:hover:enabled { background: var(--surface-alt); border-color: var(--border); color: var(--accent-strong); }
 .workspace-nav button[aria-current=location] { background: var(--accent-soft); border-color: var(--accent-strong); color: var(--accent-strong); }
-.account { grid-column: 4; justify-content: end; flex-wrap: wrap; }
-.identity { grid-column: 3; gap: 8px; }
-.identity > div { min-width: 0; }
+.account { position: relative; grid-column: 3; justify-self: end; min-width: 0; }
+.account-menu-toggle { display: flex; align-items: center; gap: 8px; padding: .25rem .5rem; text-align: start; }
+.account-menu-toggle[aria-expanded=true] { border-color: var(--accent-strong); background: var(--accent-soft); }
+.account-identity { min-width: 0; }
+.account-chevron { width: .45rem; height: .45rem; margin: 0 2px 3px 2px; border: solid currentColor; border-width: 0 1px 1px 0; transform: rotate(45deg); }
+.account-menu-toggle[aria-expanded=true] .account-chevron { transform: translateY(3px) rotate(225deg); }
+.account-menu-toggle:not([hidden]) + .account-actions {
+  position: absolute;
+  z-index: 5;
+  inset: calc(100% + 6px) 0 auto auto;
+  display: grid;
+  gap: 4px;
+  width: max-content;
+  min-width: 11rem;
+  padding: 5px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: 0 8px 22px #0003;
+}
+.account-menu-toggle:not([hidden]) + .account-actions button { text-align: start; }
 .account-avatar, .profile-icon {
   flex: 0 0 auto;
   display: grid;
@@ -423,16 +440,11 @@ dialog button { margin-inline-end: .25rem; }
 dialog::backdrop { background: #091923a8; }
 #delete-form .actions { justify-content: end; }
 
-@media (max-width: 900px) {
-  #theme-text { display: none; }
-  #account-name { max-width: 8rem; }
-}
 @media (max-width: 740px) {
   .bar-inner { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; padding-inline: 12px; }
   .account { grid-column: 2; grid-row: 1; }
-  .workspace-nav { grid-column: 1; grid-row: 2; gap: 2px; }
+  .workspace-nav { grid-column: 1 / -1; grid-row: 2; gap: 2px; }
   .workspace-nav button { padding-inline: .4rem; font-size: .72rem; }
-  .identity { grid-column: 2; grid-row: 2; justify-self: end; }
   .auth-layout, .doctor-columns, .patient-columns, .settings-columns { grid-template-columns: minmax(0, 1fr); }
   .auth-art { order: 2; }
   .auth-layout { justify-items: center; }
@@ -444,10 +456,9 @@ dialog::backdrop { background: #091923a8; }
   .waves { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 480px) {
-  .identity { gap: 5px; }
+  .account-menu-toggle { gap: 5px; }
+  #account-name { max-width: min(8rem, 29vw); }
   .account-avatar { width: 26px; height: 26px; }
-  .account { gap: 4px; }
-  .account button { padding-inline: .45rem; }
   .review-panels { padding-inline: 8px; }
   #records .record-row { grid-template-columns: minmax(0, 1fr); }
   .record-actions { display: flex; flex-wrap: wrap; padding-inline-start: .5rem; }

@@ -9,7 +9,9 @@ const settings = document.querySelector('#settings');
 const workspaceNav = document.querySelector('.workspace-nav');
 const listButton = document.querySelector('#workspace-list');
 const taskButton = document.querySelector('#workspace-task');
-const identity = document.querySelector('#identity');
+const accountMenu = document.querySelector('#account-menu');
+const accountMenuToggle = document.querySelector('#account-menu-toggle');
+const accountActions = document.querySelector('#account-actions');
 const accountName = document.querySelector('#account-name');
 const accountAvatar = document.querySelector('#account-avatar');
 const accountError = document.querySelector('#account-error');
@@ -21,10 +23,36 @@ let historyIndex = history.state?.index ?? 0;
 history.replaceState({index: historyIndex}, '');
 let restoringHistory = false;
 
+function showAccountMenu(open) {
+  accountMenuToggle.setAttribute('aria-expanded', String(open));
+  accountActions.hidden = !open && !accountMenuToggle.hidden;
+}
+
+function closeAccountMenu() {
+  if (accountActions.hidden || accountMenuToggle.hidden) return;
+  if (accountMenu.contains(document.activeElement)) accountMenuToggle.focus();
+  showAccountMenu(false);
+}
+
+accountMenuToggle.onclick = () => showAccountMenu(accountActions.hidden);
+accountMenu.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && accountMenuToggle.getAttribute('aria-expanded') === 'true') {
+    event.preventDefault();
+    closeAccountMenu();
+  }
+});
+accountMenu.addEventListener('focusout', event => {
+  if (event.relatedTarget && !accountMenu.contains(event.relatedTarget)) showAccountMenu(false);
+});
+document.addEventListener('click', event => {
+  if (!accountMenu.contains(event.target)) showAccountMenu(false);
+});
+
 function clearSession() {
   sessionStorage.removeItem(tokenKey);
   user = null;
-  identity.hidden = true;
+  accountMenuToggle.hidden = true;
+  showAccountMenu(false);
   workspaceNav.hidden = true;
   logout.hidden = true;
   settings.hidden = true;
@@ -251,7 +279,8 @@ async function showWorkspace(intent) {
     return;
   }
   roleLabel.textContent = doctor ? 'Doctor workspace' : 'Patient workspace';
-  identity.hidden = false;
+  accountMenuToggle.hidden = false;
+  showAccountMenu(false);
   settings.hidden = false;
   showAccountName();
   const inSettings = params.get('view') === 'settings';
@@ -317,10 +346,12 @@ function showAccountName() {
 }
 
 settings.onclick = () => {
+  closeAccountMenu();
   if (settings.getAttribute('aria-current') !== 'page') navigate(undefined, undefined, 'settings');
 };
 
 logout.onclick = async () => {
+  closeAccountMenu();
   if (mayLeave && !await mayLeave()) return;
   logout.disabled = true;
   try {

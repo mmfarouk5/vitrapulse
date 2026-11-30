@@ -1,3 +1,4 @@
+import re
 from concurrent.futures import ThreadPoolExecutor
 from uuid import uuid4
 
@@ -23,6 +24,29 @@ def upload(w, *, key=None, payload=None, doctor_id="assigned"):
         files=[("files", item) for item in parts],
         data={"doctor_id": doctor_id} if doctor_id is not None else None,
     )
+
+
+def test_frontend_files_require_cache_revalidation(workflow):
+    client = workflow["client"]
+    home = client.get("/")
+    assert home.status_code == 200
+    assert home.headers["cache-control"] == "no-cache"
+    prefix = re.search(r'src="(/static/[a-f0-9]{16})/app\.js"', home.text)
+    assert prefix is not None
+    static = prefix[1]
+    assert f'href="{static}/styles.css"' in home.text
+    for path in (f"{static}/styles.css", f"{static}/app.js", f"{static}/patient.js"):
+        response = client.get(path)
+        assert response.status_code == 200
+        assert response.headers["cache-control"] == "no-cache"
+
+    path = f"{static}/patient.js"
+    response = client.get(path, headers={"If-None-Match": '"old-ui"'})
+    assert response.status_code == 200
+    assert response.content == client.get("/static/patient.js").content
+    current = client.get(path, headers={"If-None-Match": response.headers["etag"]})
+    assert current.status_code == 304
+    assert current.headers["cache-control"] == "no-cache"
 
 
 def test_email_accounts_and_session_boundaries(workflow):

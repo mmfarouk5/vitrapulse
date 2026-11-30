@@ -38,6 +38,10 @@ def sign_in(browser: Browser, workflow: dict, identity: str) -> Page:
     return page
 
 
+def open_account_menu(page: Page) -> None:
+    page.locator("#account-menu-toggle").click()
+
+
 def test_email_registration_and_login(live_workflow, browser):
     from vitrapulse.service.accounts import invite_doctor
 
@@ -77,6 +81,7 @@ def test_email_registration_and_login(live_workflow, browser):
         assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
         page.reload()
         expect(page.get_by_role("heading", name=heading)).to_be_visible()
+        open_account_menu(page)
         page.get_by_role("button", name="Sign out").click()
         page.get_by_label("Email address").fill(email)
         page.get_by_label("Password", exact=True).fill("wrong password")
@@ -126,7 +131,23 @@ def test_workspace_settings(live_workflow, browser, role):
         set_credentials(db, identity, f"{role}@example.test", password)
     page = sign_in(browser, live_workflow, role)
     page.set_viewport_size({"width": 390, "height": 844})
-    page.get_by_role("button", name="Settings", exact=True).click()
+    menu = page.locator("#account-menu-toggle")
+    settings = page.get_by_role("button", name="Settings", exact=True)
+    theme = page.locator("#theme-toggle")
+    expect(settings).to_be_hidden()
+    menu.press("Enter")
+    expect(menu).to_have_attribute("aria-expanded", "true")
+    expect(settings).to_be_visible()
+    page.keyboard.press("Tab")
+    expect(theme).to_be_focused()
+    theme.press("Escape")
+    expect(menu).to_be_focused()
+    expect(settings).to_be_hidden()
+    open_account_menu(page)
+    page.get_by_role("heading", level=1).click()
+    expect(settings).to_be_hidden()
+    open_account_menu(page)
+    settings.click()
     expect(page.get_by_role("heading", name="Settings", exact=True)).to_be_visible()
     expect(page.get_by_label("Email address")).to_have_value(f"{role}@example.test")
     page.get_by_label("Full name").fill("Test User")
@@ -137,7 +158,8 @@ def test_workspace_settings(live_workflow, browser, role):
     page.get_by_role("button", name="Save changes").click()
     expect(page.get_by_text("Your changes have been saved.")).to_be_visible()
     expect(page.locator("#account-name")).to_have_text("Test User")
-    page.locator("#theme-toggle").click()
+    open_account_menu(page)
+    theme.click()
     expect(page.locator("html")).to_have_attribute("data-theme", "dark")
     page.reload()
     expect(page.get_by_label("Full name")).to_have_value("Test User")
@@ -152,7 +174,8 @@ def test_workspace_settings(live_workflow, browser, role):
         )
     ).to_be_visible()
     expect(page.locator("html")).to_have_attribute("data-theme", "dark")
-    page.get_by_role("button", name="Settings", exact=True).click()
+    open_account_menu(page)
+    settings.click()
     page.get_by_role("button", name="Delete account", exact=True).click()
     dialog = page.get_by_role("dialog")
     dialog.get_by_role("button", name="Cancel").click()
@@ -161,7 +184,8 @@ def test_workspace_settings(live_workflow, browser, role):
     dialog.get_by_label("Current password").fill(password)
     dialog.get_by_role("button", name="Confirm deletion").click()
     expect(page.get_by_text("Your account has been deleted.")).to_be_visible()
-    expect(page.locator("#settings")).not_to_be_visible()
+    expect(menu).to_be_hidden()
+    expect(theme).to_be_visible()
     expect(page.locator("html")).to_have_attribute("data-theme", "dark")
     page.reload()
     expect(page.get_by_role("heading", name="Sign in", exact=True)).to_be_visible()
@@ -270,6 +294,7 @@ def test_patient_toolbar_and_file_picker(live_workflow, browser):
     upload_ecg.click()
     expect(filenames.get_by_role("listitem")).to_have_count(2)
 
+    open_account_menu(patient)
     patient.get_by_role("button", name="Settings").click()
     expect(patient.get_by_role("heading", name="Settings")).to_be_visible()
     upload_ecg.click()
@@ -387,6 +412,7 @@ def test_browser_release_with_original_and_explanation(live_workflow, browser):
     originals = doctor.locator("canvas").evaluate_all(
         "(canvases) => canvases.map(c => c.toDataURL())"
     )
+    open_account_menu(doctor)
     doctor.locator("#theme-toggle").click()
     expect(doctor.locator("html")).to_have_attribute("data-theme", "dark")
     assert originals != doctor.locator("canvas").evaluate_all(
@@ -410,11 +436,13 @@ def test_browser_release_with_original_and_explanation(live_workflow, browser):
     )
 
     doctor.get_by_label("Findings", exact=True).fill("Private fixture draft")
+    open_account_menu(doctor)
     doctor.get_by_role("button", name="Settings", exact=True).click()
     doctor.get_by_role("button", name="Stay", exact=True).click()
     expect(doctor.get_by_label("Findings", exact=True)).to_have_value(
         "Private fixture draft"
     )
+    open_account_menu(doctor)
     doctor.get_by_role("button", name="Sign out").click()
     doctor.get_by_role("button", name="Stay", exact=True).click()
     expect(doctor.get_by_label("Findings", exact=True)).to_have_value(

@@ -22,7 +22,7 @@ from fastapi import (
 )
 from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
@@ -98,10 +98,13 @@ def create_app(store=None):
     app = FastAPI(title="VitraPulse")
 
     @app.middleware("http")
-    async def prevent_api_caching(request, call_next):
+    async def set_cache_policy(request, call_next):
         response = await call_next(request)
-        if request.url.path.startswith("/api/"):
+        path = request.url.path
+        if path.startswith("/api/"):
             response.headers["Cache-Control"] = "no-store"
+        elif path == "/" or path.startswith("/static/"):
+            response.headers["Cache-Control"] = "no-cache"
         return response
 
     @app.exception_handler(RequestValidationError)
@@ -123,11 +126,20 @@ def create_app(store=None):
         )
 
     web = Path(__file__).resolve().parents[1] / "web"
+    revision = hashlib.sha256()
+    for asset in sorted(web.iterdir()):
+        if asset.is_file():
+            revision.update(asset.name.encode())
+            revision.update(hashlib.sha256(asset.read_bytes()).digest())
+    static_prefix = f"/static/{revision.hexdigest()[:16]}"
+    index = (web / "index.html").read_text(encoding="utf-8")
+    index = index.replace('"/static/', f'"{static_prefix}/')
+    app.mount(static_prefix, StaticFiles(directory=web), name="versioned_static")
     app.mount("/static", StaticFiles(directory=web), name="static")
 
-    @app.get("/")
+    @app.get("/", response_class=HTMLResponse)
     def home():
-        return FileResponse(web / "index.html")
+        return index
 
     def db_session():
         with store.connect() as db:
