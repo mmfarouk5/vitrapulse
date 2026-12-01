@@ -68,11 +68,37 @@ function Get-Account($role) {
     if (-not (Test-Path $path)) {
         $output = & uv run python -m vitrapulse.service user $role
         if ($LASTEXITCODE -ne 0) { throw "Failed to provision $role account." }
-        Set-Content -Path $path -Value $output
+        [System.IO.File]::WriteAllText($path, ($output -join "`n"), [System.Text.UTF8Encoding]::new($false))
     }
     $creds = Get-Content -Raw $path | ConvertFrom-Json
     $info  = & uv run python -m vitrapulse.service user-info $creds.id | ConvertFrom-Json
-    if ($info.deleted) { return $null }
+    if ($LASTEXITCODE -ne 0) { throw "Failed to inspect $role account." }
+    if ($info.deleted) {
+        $deletedJson = @{ id = $creds.id; deleted = $true } | ConvertTo-Json -Compress
+        [System.IO.File]::WriteAllText($path, "$deletedJson`n", [System.Text.UTF8Encoding]::new($false))
+        return $null
+    }
+    $updated = $false
+    if ($info.email -and (-not $creds.PSObject.Properties['email'] -or $creds.email -ne $info.email)) {
+        $creds | Add-Member -NotePropertyName email -NotePropertyValue $info.email -Force
+        $updated = $true
+    }
+    if (-not $creds.PSObject.Properties['email']) {
+        $bytes = New-Object byte[] 18
+        $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+        try { $rng.GetBytes($bytes) } finally { $rng.Dispose() }
+        $pw = ([Convert]::ToBase64String($bytes) -replace '\+', '-' -replace '/', '_' -replace '=', '')
+        $email = "$role@vitrapulse.test"
+        $pw | & uv run python -m vitrapulse.service set-password $creds.id $email
+        if ($LASTEXITCODE -ne 0) { throw "Failed to set password for $role account." }
+        $creds | Add-Member -NotePropertyName email -NotePropertyValue $email -Force
+        $creds | Add-Member -NotePropertyName password -NotePropertyValue $pw -Force
+        $updated = $true
+    }
+    if ($updated) {
+        $json = $creds | ConvertTo-Json -Compress
+        [System.IO.File]::WriteAllText($path, "$json`n", [System.Text.UTF8Encoding]::new($false))
+    }
     return $creds
 }
 
@@ -127,6 +153,11 @@ try {
         Invoke-Service "assign", $patient.id, $doctor.id
     }
 
+    $python = (& uv run python -c "import sys; print(sys.executable)").Trim()
+    if ($LASTEXITCODE -ne 0 -or -not (Test-Path $python)) {
+        throw "Could not resolve virtual environment Python executable."
+    }
+
     # Pick a free port for the web server
     $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0)
     $listener.Start()
@@ -136,71 +167,83 @@ try {
     # Choose scoring mode
     $bundlePath = $env:VP_BUNDLE
     $scoringPaused = ($env:VP_SCORING_PAUSED -eq "1") -or (-not (Test-Path $bundlePath))
-    $workerArgs = if ($scoringPaused) { @("worker", "--paused") } else { @("worker") }
-
-    # Launch background worker
-    $workerJob = Start-Job -ScriptBlock {
-        param($root, $args_, $env_)
-        Set-Location $root
-        foreach ($kv in $env_.GetEnumerator()) { [System.Environment]::SetEnvironmentVariable($kv.Key, $kv.Value) }
-        & uv run python -m vitrapulse.service @args_
-    } -ArgumentList $ROOT, $workerArgs, @{
-        VP_DATABASE_URL           = $env:VP_DATABASE_URL
-        VP_S3_ENDPOINT            = $env:VP_S3_ENDPOINT
-        VP_BUCKET                 = $env:VP_BUCKET
-        VP_BUNDLE                 = $env:VP_BUNDLE
-        AWS_ACCESS_KEY_ID         = $env:AWS_ACCESS_KEY_ID
-        AWS_SECRET_ACCESS_KEY     = $env:AWS_SECRET_ACCESS_KEY
-        AWS_REGION                = $env:AWS_REGION
-        AWS_EC2_METADATA_DISABLED = $env:AWS_EC2_METADATA_DISABLED
+    [string[]]$workerArgs = if ($scoringPaused) {
+        @("-m", "vitrapulse.service", "worker", "--paused")
+    } else {
+        @("-m", "vitrapulse.service", "worker")
     }
+    [string[]]$apiArgs = @(
+        "-m", "uvicorn", "vitrapulse.service.api:create_app",
+        "--factory", "--no-access-log",
+        "--host", "127.0.0.1", "--port", "$webPort"
+    )
 
-    # Launch uvicorn API server
-    $apiJob = Start-Job -ScriptBlock {
-        param($root, $port, $env_)
-        Set-Location $root
-        foreach ($kv in $env_.GetEnumerator()) { [System.Environment]::SetEnvironmentVariable($kv.Key, $kv.Value) }
-        & uv run uvicorn vitrapulse.service.api:create_app `
-            --factory --no-access-log `
-            --host 127.0.0.1 --port $port
-    } -ArgumentList $ROOT, $webPort, @{
-        VP_DATABASE_URL           = $env:VP_DATABASE_URL
-        VP_S3_ENDPOINT            = $env:VP_S3_ENDPOINT
-        VP_BUCKET                 = $env:VP_BUCKET
-        VP_BUNDLE                 = $env:VP_BUNDLE
-        AWS_ACCESS_KEY_ID         = $env:AWS_ACCESS_KEY_ID
-        AWS_SECRET_ACCESS_KEY     = $env:AWS_SECRET_ACCESS_KEY
-        AWS_REGION                = $env:AWS_REGION
-        AWS_EC2_METADATA_DISABLED = $env:AWS_EC2_METADATA_DISABLED
-    }
-
-    $scoringStatus = if ($scoringPaused) { "Scoring paused (no bundle)" } else { "Model: $bundlePath" }
-    Write-Host ""
-    Write-Host "==================================================================="
-    Write-Host "  Open http://127.0.0.1:$webPort in your browser. $scoringStatus"
-    if ($patient -and $patient.PSObject.Properties['password']) {
-        Write-Host "  Patient : $($patient.email)  Password: $($patient.password)"
-    }
-    if ($doctor -and $doctor.PSObject.Properties['password']) {
-        Write-Host "  Doctor  : $($doctor.email)  Password: $($doctor.password)"
-    }
-    Write-Host "  Press Ctrl+C to stop. Accounts and recordings are saved."
-    Write-Host "==================================================================="
-
-    # Keep running until a job exits or the user interrupts
+    $workerProc = $null
+    $apiProc    = $null
     try {
+        # Launch background worker and API server directly with inherited env
+        $workerProc = Start-Process -FilePath $python -ArgumentList $workerArgs -WorkingDirectory $ROOT -NoNewWindow -PassThru
+        $apiProc    = Start-Process -FilePath $python -ArgumentList $apiArgs    -WorkingDirectory $ROOT -NoNewWindow -PassThru
+
+        # Wait briefly for the API socket before announcing the URL
+        $ready = $false
+        for ($i = 0; $i -lt 150; $i++) {
+            if ($workerProc.HasExited -or $apiProc.HasExited) {
+                throw "Worker or API exited during startup."
+            }
+            $probe = [System.Net.Sockets.TcpClient]::new()
+            try {
+                $task = $probe.ConnectAsync([System.Net.IPAddress]::Loopback, $webPort)
+                if ($task.Wait(100) -and $probe.Connected) {
+                    $ready = $true
+                    break
+                }
+            } catch {
+            } finally {
+                $probe.Dispose()
+            }
+            Start-Sleep -Milliseconds 100
+        }
+        if (-not $ready) {
+            throw "Timed out waiting for API server on 127.0.0.1:$webPort."
+        }
+
+        $scoringStatus = if ($scoringPaused) { "Scoring paused (no bundle)" } else { "Model: $bundlePath" }
+        Write-Host ""
+        Write-Host "==================================================================="
+        Write-Host "  Open http://127.0.0.1:$webPort in your browser. $scoringStatus"
+        if ($patient -and $patient.PSObject.Properties['password']) {
+            Write-Host "  Patient : $($patient.email)  Password: $($patient.password)"
+        } elseif ($patient) {
+            Write-Host "  Patient : use your existing email and password."
+        } else {
+            Write-Host "  Default patient account was deleted. Register a new account if needed."
+        }
+        if ($doctor -and $doctor.PSObject.Properties['password']) {
+            Write-Host "  Doctor  : $($doctor.email)  Password: $($doctor.password)"
+        } elseif ($doctor) {
+            Write-Host "  Doctor  : use your existing email and password."
+        } else {
+            Write-Host "  Default doctor account was deleted. Register a new account if needed."
+        }
+        Write-Host "  Press Ctrl+C to stop. Accounts and recordings are saved."
+        Write-Host "==================================================================="
+
+        # Keep running until a process exits or the user interrupts
         while ($true) {
-            if ($workerJob.State -ne "Running" -or $apiJob.State -ne "Running") {
-                Write-Host "Worker or API exited. Output:"
-                Receive-Job $workerJob
-                Receive-Job $apiJob
+            if ($workerProc.HasExited -or $apiProc.HasExited) {
+                Write-Host "Worker or API exited."
                 break
             }
-            Start-Sleep -Seconds 1
+            Start-Sleep -Milliseconds 500
         }
     } finally {
-        Stop-Job  $workerJob, $apiJob -ErrorAction SilentlyContinue
-        Remove-Job $workerJob, $apiJob -ErrorAction SilentlyContinue
+        if ($workerProc -and -not $workerProc.HasExited) {
+            Stop-Process -Id $workerProc.Id -Force -ErrorAction SilentlyContinue
+        }
+        if ($apiProc -and -not $apiProc.HasExited) {
+            Stop-Process -Id $apiProc.Id -Force -ErrorAction SilentlyContinue
+        }
         docker compose -p vitrapulse-local-demo down
     }
 } finally {
