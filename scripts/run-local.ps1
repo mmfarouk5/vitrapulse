@@ -27,9 +27,9 @@ function Get-Password {
     if (-not (Test-Path $pf)) {
         $pw = -join ((97..122 + 65..90 + 48..57) | Get-Random -Count 48 | ForEach-Object { [char]$_ })
         New-Item -ItemType File -Force -Path $pf | Out-Null
-        Set-Content -NoNewline -Path $pf -Value $pw
+        [System.IO.File]::WriteAllText($pf, $pw, [System.Text.UTF8Encoding]::new($false))
     }
-    return Get-Content -Raw $pf
+    return (Get-Content -Raw $pf).Trim()
 }
 
 function Get-LocalEnv($password) {
@@ -65,14 +65,36 @@ function Invoke-Service {
 
 function Get-Account($role) {
     $path = "$STATE\$role.json"
-    if (-not (Test-Path $path)) {
+    $creds = $null
+    $info = $null
+    if (Test-Path $path) {
+        $creds = Get-Content -Raw $path | ConvertFrom-Json
+        $prevAction = $ErrorActionPreference
+        $ErrorActionPreference = "Continue"
+        try {
+            $infoRaw = & uv run python -m vitrapulse.service user-info $creds.id 2>&1
+            $infoExit = $LASTEXITCODE
+        } finally {
+            $ErrorActionPreference = $prevAction
+        }
+        $infoText = ($infoRaw | ForEach-Object { $_.ToString() }) -join "`n"
+        if ($infoExit -eq 0) {
+            $info = $infoText | ConvertFrom-Json
+        } elseif ($infoText -match "Account ID does not exist") {
+            Remove-Item -Force -Path $path
+            $creds = $null
+        } else {
+            throw "Failed to inspect $role account: $infoText"
+        }
+    }
+    if (-not $creds) {
         $output = & uv run python -m vitrapulse.service user $role
         if ($LASTEXITCODE -ne 0) { throw "Failed to provision $role account." }
         [System.IO.File]::WriteAllText($path, ($output -join "`n"), [System.Text.UTF8Encoding]::new($false))
+        $creds = Get-Content -Raw $path | ConvertFrom-Json
+        $info  = & uv run python -m vitrapulse.service user-info $creds.id | ConvertFrom-Json
+        if ($LASTEXITCODE -ne 0) { throw "Failed to inspect $role account." }
     }
-    $creds = Get-Content -Raw $path | ConvertFrom-Json
-    $info  = & uv run python -m vitrapulse.service user-info $creds.id | ConvertFrom-Json
-    if ($LASTEXITCODE -ne 0) { throw "Failed to inspect $role account." }
     if ($info.deleted) {
         $deletedJson = @{ id = $creds.id; deleted = $true } | ConvertTo-Json -Compress
         [System.IO.File]::WriteAllText($path, "$deletedJson`n", [System.Text.UTF8Encoding]::new($false))
@@ -144,7 +166,12 @@ try {
 
     # Initialise the database and object bucket
     Write-Host "Initialising database..."
-    Invoke-Service "init"
+    try {
+        Invoke-Service "init"
+    } catch {
+        Write-Warning "Database or object initialisation failed. If artifacts\local\launcher\password changed after an older Postgres volume was created, reset it with: docker compose -p vitrapulse-local-demo down -v"
+        throw
+    }
 
     # Provision demo accounts
     $patient = Get-Account "patient"
@@ -158,11 +185,19 @@ try {
         throw "Could not resolve virtual environment Python executable."
     }
 
-    # Pick a free port for the web server
-    $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0)
-    $listener.Start()
-    $webPort = $listener.LocalEndpoint.Port
-    $listener.Stop()
+    # Use fixed web server port 8000 by default (override via VP_WEB_PORT)
+    $webPort = if ($env:VP_WEB_PORT) { [int]$env:VP_WEB_PORT } else { 8000 }
+    if ($webPort -lt 1 -or $webPort -gt 65535) {
+        throw "Invalid VP_WEB_PORT '$webPort'; expected 1-65535."
+    }
+    $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, $webPort)
+    try {
+        $listener.Start()
+    } catch {
+        throw "Port $webPort is already in use. Stop the process using http://127.0.0.1:$webPort or set VP_WEB_PORT."
+    } finally {
+        $listener.Stop()
+    }
 
     # Choose scoring mode
     $bundlePath = $env:VP_BUNDLE
