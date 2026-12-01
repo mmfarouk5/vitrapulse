@@ -1,0 +1,682 @@
+{
+  "fold": 9,
+  "split": "validation",
+  "dataset_version": "ptbxl-1.0.3/43440686e0826e27cc73de5394e7a603a54a3ca4239bde9521eb61a871f063d1/d8a067260d90cfdd65c53c7f95ef0a7fb879a7afaade1a0347a90476f4276448",
+  "eligible_ecgs": 2132,
+  "selection_metric": "macro_average_precision",
+  "selected_candidate_for_held_out_evaluation": "lead-scaling",
+  "training": {
+    "epochs": 15,
+    "seed": 42,
+    "batch_size": 32,
+    "learning_rate": 0.001,
+    "weight_decay": 0.0001,
+    "optimizer": "AdamW"
+  },
+  "runs": {
+    "baseline": {
+      "bundle": "artifacts/kaggle-baseline/run/bundle.pt",
+      "bundle_sha256": "ab080210810d568d4ba218dd1cfc809ef6cad5cd260b8e30299e1f5e61087d26",
+      "validation_report": "artifacts/kaggle-baseline/evaluation/validation.json",
+      "validation_report_sha256": "041b4c4b327aa62a7305554627af9c774908cc6ebf9f86739e13800fc1a9b09d",
+      "code_revision": "938dd4f002c1c7aa9be8ff47a0064b1dc208a67c",
+      "training_mlflow_run_id": "7d88628e9e00428da2a41c7ac55f94b5",
+      "thresholds": [
+        0.5081425905227661,
+        0.3599632978439331,
+        0.2746921181678772,
+        0.3015212118625641,
+        0.28959304094314575,
+        0.2954935133457184,
+        0.23447228968143463
+      ],
+      "signal_transform": null,
+      "best_epoch": 13,
+      "best_validation_bce": 0.23403106225268575,
+      "macro": {
+        "auroc": 0.9241140221554544,
+        "average_precision": 0.7386711251106756
+      },
+      "macro_delta_vs_baseline": {
+        "auroc": 0.0,
+        "average_precision": 0.0
+      },
+      "per_target": {
+        "NORM": {
+          "support": 2132,
+          "positives": 950,
+          "negatives": 1182,
+          "masked": 0,
+          "auroc": 0.9441953869445188,
+          "average_precision": 0.9259069397863288,
+          "sensitivity": 0.9189473684210526,
+          "specificity": 0.823181049069374,
+          "precision": 0.8068391866913124
+        },
+        "MI": {
+          "support": 2132,
+          "positives": 535,
+          "negatives": 1597,
+          "masked": 0,
+          "auroc": 0.9214719187261162,
+          "average_precision": 0.8308380981474627,
+          "sensitivity": 0.7364485981308411,
+          "specificity": 0.915466499686913,
+          "precision": 0.7448015122873346
+        },
+        "ISCHEMIA": {
+          "support": 2132,
+          "positives": 249,
+          "negatives": 1883,
+          "masked": 0,
+          "auroc": 0.9413906288990268,
+          "average_precision": 0.6898553945896788,
+          "sensitivity": 0.678714859437751,
+          "specificity": 0.9522039298990972,
+          "precision": 0.6525096525096525
+        },
+        "STTC": {
+          "support": 2132,
+          "positives": 277,
+          "negatives": 1855,
+          "masked": 0,
+          "auroc": 0.8990823902614651,
+          "average_precision": 0.5288153645708658,
+          "sensitivity": 0.6931407942238267,
+          "specificity": 0.8921832884097035,
+          "precision": 0.4897959183673469
+        },
+        "BBB": {
+          "support": 2132,
+          "positives": 224,
+          "negatives": 1908,
+          "masked": 0,
+          "auroc": 0.9803131551362684,
+          "average_precision": 0.9015833016017974,
+          "sensitivity": 0.8616071428571429,
+          "specificity": 0.9779874213836478,
+          "precision": 0.8212765957446808
+        },
+        "OTHER_CD": {
+          "support": 2132,
+          "positives": 320,
+          "negatives": 1812,
+          "masked": 0,
+          "auroc": 0.8881639762693156,
+          "average_precision": 0.6626273727040487,
+          "sensitivity": 0.659375,
+          "specificity": 0.9266004415011038,
+          "precision": 0.6133720930232558
+        },
+        "HYP": {
+          "support": 2132,
+          "positives": 264,
+          "negatives": 1868,
+          "masked": 0,
+          "auroc": 0.8941806988514697,
+          "average_precision": 0.631071404374547,
+          "sensitivity": 0.6363636363636364,
+          "specificity": 0.9309421841541756,
+          "precision": 0.5656565656565656
+        }
+      },
+      "per_target_delta_vs_baseline": {
+        "NORM": {
+          "average_precision": 0.0,
+          "auroc": 0.0,
+          "sensitivity": 0.0,
+          "specificity": 0.0,
+          "precision": 0.0
+        },
+        "MI": {
+          "average_precision": 0.0,
+          "auroc": 0.0,
+          "sensitivity": 0.0,
+          "specificity": 0.0,
+          "precision": 0.0
+        },
+        "ISCHEMIA": {
+          "average_precision": 0.0,
+          "auroc": 0.0,
+          "sensitivity": 0.0,
+          "specificity": 0.0,
+          "precision": 0.0
+        },
+        "STTC": {
+          "average_precision": 0.0,
+          "auroc": 0.0,
+          "sensitivity": 0.0,
+          "specificity": 0.0,
+          "precision": 0.0
+        },
+        "BBB": {
+          "average_precision": 0.0,
+          "auroc": 0.0,
+          "sensitivity": 0.0,
+          "specificity": 0.0,
+          "precision": 0.0
+        },
+        "OTHER_CD": {
+          "average_precision": 0.0,
+          "auroc": 0.0,
+          "sensitivity": 0.0,
+          "specificity": 0.0,
+          "precision": 0.0
+        },
+        "HYP": {
+          "average_precision": 0.0,
+          "auroc": 0.0,
+          "sensitivity": 0.0,
+          "specificity": 0.0,
+          "precision": 0.0
+        }
+      }
+    },
+    "lowpass": {
+      "bundle": "artifacts/kaggle-preprocessing/lowpass/run/bundle.pt",
+      "bundle_sha256": "2b0acd9c5bbdc41322c98245867f00f134bf906034e110892cdeed8be6454e6d",
+      "validation_report": "artifacts/kaggle-preprocessing/lowpass/run/tracking/validation.json",
+      "validation_report_sha256": "faba93ddad3356c2213a421e717dbae74a5c1f4f6af56dbe35b6217ef0e6731e",
+      "code_revision": "fc097c8b46d40dd59750647cf174bfa1466a322d+worktree.5212803d7b6b",
+      "training_mlflow_run_id": "ddd013cad1204f2ab51d29e5e430ea06",
+      "thresholds": [
+        0.5115931630134583,
+        0.34670713543891907,
+        0.2576030194759369,
+        0.27415207028388977,
+        0.3113522529602051,
+        0.2574049234390259,
+        0.27104881405830383
+      ],
+      "signal_transform": {
+        "variant": "lowpass",
+        "version": 1,
+        "order": 4,
+        "cutoff_hz": 40.0
+      },
+      "best_epoch": 13,
+      "best_validation_bce": 0.2346978099376195,
+      "macro": {
+        "auroc": 0.9237100440673844,
+        "average_precision": 0.7391675394876254
+      },
+      "macro_delta_vs_baseline": {
+        "auroc": -0.00040397808806991176,
+        "average_precision": 0.0004964143769498053
+      },
+      "per_target": {
+        "NORM": {
+          "support": 2132,
+          "positives": 950,
+          "negatives": 1182,
+          "masked": 0,
+          "auroc": 0.9422744678956274,
+          "average_precision": 0.9237511148200869,
+          "sensitivity": 0.9094736842105263,
+          "specificity": 0.8316412859560067,
+          "precision": 0.812793979303857
+        },
+        "MI": {
+          "support": 2132,
+          "positives": 535,
+          "negatives": 1597,
+          "masked": 0,
+          "auroc": 0.9203331012002645,
+          "average_precision": 0.8294226428513232,
+          "sensitivity": 0.7476635514018691,
+          "specificity": 0.9160926737633062,
+          "precision": 0.7490636704119851
+        },
+        "ISCHEMIA": {
+          "support": 2132,
+          "positives": 249,
+          "negatives": 1883,
+          "masked": 0,
+          "auroc": 0.9422181556816751,
+          "average_precision": 0.6943632859006564,
+          "sensitivity": 0.7068273092369478,
+          "specificity": 0.9458311205523101,
+          "precision": 0.6330935251798561
+        },
+        "STTC": {
+          "support": 2132,
+          "positives": 277,
+          "negatives": 1855,
+          "masked": 0,
+          "auroc": 0.8983467455506144,
+          "average_precision": 0.5341393286360505,
+          "sensitivity": 0.740072202166065,
+          "specificity": 0.8749326145552561,
+          "precision": 0.4691075514874142
+        },
+        "BBB": {
+          "support": 2132,
+          "positives": 224,
+          "negatives": 1908,
+          "masked": 0,
+          "auroc": 0.9826856843366277,
+          "average_precision": 0.9045134863732995,
+          "sensitivity": 0.8616071428571429,
+          "specificity": 0.980083857442348,
+          "precision": 0.8354978354978355
+        },
+        "OTHER_CD": {
+          "support": 2132,
+          "positives": 320,
+          "negatives": 1812,
+          "masked": 0,
+          "auroc": 0.8870447019867549,
+          "average_precision": 0.659312710695451,
+          "sensitivity": 0.678125,
+          "specificity": 0.9161147902869757,
+          "precision": 0.5880758807588076
+        },
+        "HYP": {
+          "support": 2132,
+          "positives": 264,
+          "negatives": 1868,
+          "masked": 0,
+          "auroc": 0.8930674518201285,
+          "average_precision": 0.6286702071365099,
+          "sensitivity": 0.5833333333333334,
+          "specificity": 0.9443254817987152,
+          "precision": 0.5968992248062015
+        }
+      },
+      "per_target_delta_vs_baseline": {
+        "NORM": {
+          "average_precision": -0.0021558249662418927,
+          "auroc": -0.0019209190488913563,
+          "sensitivity": -0.0094736842105263,
+          "specificity": 0.008460236886632777,
+          "precision": 0.005954792612544613
+        },
+        "MI": {
+          "average_precision": -0.0014154552961395117,
+          "auroc": -0.0011388175258517652,
+          "sensitivity": 0.01121495327102806,
+          "specificity": 0.0006261740763932044,
+          "precision": 0.0042621581246504725
+        },
+        "ISCHEMIA": {
+          "average_precision": 0.004507891310977619,
+          "auroc": 0.0008275267826483024,
+          "sensitivity": 0.028112449799196804,
+          "specificity": -0.006372809346787078,
+          "precision": -0.019416127329796473
+        },
+        "STTC": {
+          "average_precision": 0.005323964065184761,
+          "auroc": -0.0007356447108506359,
+          "sensitivity": 0.04693140794223827,
+          "specificity": -0.01725067385444745,
+          "precision": -0.02068836687993275
+        },
+        "BBB": {
+          "average_precision": 0.0029301847715020868,
+          "auroc": 0.0023725292003593523,
+          "sensitivity": 0.0,
+          "specificity": 0.002096436058700246,
+          "precision": 0.014221239753154702
+        },
+        "OTHER_CD": {
+          "average_precision": -0.0033146620085976464,
+          "auroc": -0.001119274282560756,
+          "sensitivity": 0.018749999999999933,
+          "specificity": -0.010485651214128033,
+          "precision": -0.025296212264448226
+        },
+        "HYP": {
+          "average_precision": -0.0024011972380371116,
+          "auroc": -0.0011132470313411913,
+          "sensitivity": -0.05303030303030298,
+          "specificity": 0.013383297644539605,
+          "precision": 0.031242659149635865
+        }
+      }
+    },
+    "noise-augmentation": {
+      "bundle": "artifacts/kaggle-preprocessing/noise-augmentation/run/bundle.pt",
+      "bundle_sha256": "775ff46cfb436f1fef17469d9df036a0b8709c975cd1acca061faa77edc488db",
+      "validation_report": "artifacts/kaggle-preprocessing/noise-augmentation/run/tracking/validation.json",
+      "validation_report_sha256": "b0ed484061fcef4b872db66877f6091c13baeb4190a859cd747e7d45b99d7e1f",
+      "code_revision": "fc097c8b46d40dd59750647cf174bfa1466a322d+worktree.5212803d7b6b",
+      "training_mlflow_run_id": "57d96e4f0bd0456d8405fb470461afbd",
+      "thresholds": [
+        0.392975389957428,
+        0.36366093158721924,
+        0.2650572657585144,
+        0.30640897154808044,
+        0.36014020442962646,
+        0.27118605375289917,
+        0.21048033237457275
+      ],
+      "signal_transform": {
+        "variant": "noise-augmentation",
+        "version": 1,
+        "probability": 0.5,
+        "drift_hz": [
+          0.15,
+          0.35
+        ],
+        "max_drift_mv": 0.08,
+        "noise_std_mv": 0.01
+      },
+      "best_epoch": 13,
+      "best_validation_bce": 0.23384159929597068,
+      "macro": {
+        "auroc": 0.9247248649022677,
+        "average_precision": 0.739117688193925
+      },
+      "macro_delta_vs_baseline": {
+        "auroc": 0.0006108427468133337,
+        "average_precision": 0.0004465630832494183
+      },
+      "per_target": {
+        "NORM": {
+          "support": 2132,
+          "positives": 950,
+          "negatives": 1182,
+          "masked": 0,
+          "auroc": 0.942570130911034,
+          "average_precision": 0.923665206425066,
+          "sensitivity": 0.9442105263157895,
+          "specificity": 0.7952622673434856,
+          "precision": 0.7875329236172081
+        },
+        "MI": {
+          "support": 2132,
+          "positives": 535,
+          "negatives": 1597,
+          "masked": 0,
+          "auroc": 0.9213221051153155,
+          "average_precision": 0.8254329481957549,
+          "sensitivity": 0.7383177570093458,
+          "specificity": 0.9179711959924859,
+          "precision": 0.7509505703422054
+        },
+        "ISCHEMIA": {
+          "support": 2132,
+          "positives": 249,
+          "negatives": 1883,
+          "masked": 0,
+          "auroc": 0.9419878131751648,
+          "average_precision": 0.6923452561140157,
+          "sensitivity": 0.6827309236947792,
+          "specificity": 0.9516728624535316,
+          "precision": 0.6513409961685823
+        },
+        "STTC": {
+          "support": 2132,
+          "positives": 277,
+          "negatives": 1855,
+          "masked": 0,
+          "auroc": 0.9001916957778275,
+          "average_precision": 0.5307120490523987,
+          "sensitivity": 0.6967509025270758,
+          "specificity": 0.8943396226415095,
+          "precision": 0.4961439588688946
+        },
+        "BBB": {
+          "support": 2132,
+          "positives": 224,
+          "negatives": 1908,
+          "masked": 0,
+          "auroc": 0.9844241352201258,
+          "average_precision": 0.9058466026869363,
+          "sensitivity": 0.8705357142857143,
+          "specificity": 0.980083857442348,
+          "precision": 0.8369098712446352
+        },
+        "OTHER_CD": {
+          "support": 2132,
+          "positives": 320,
+          "negatives": 1812,
+          "masked": 0,
+          "auroc": 0.8871240342163356,
+          "average_precision": 0.6663054582411138,
+          "sensitivity": 0.659375,
+          "specificity": 0.92439293598234,
+          "precision": 0.6063218390804598
+        },
+        "HYP": {
+          "support": 2132,
+          "positives": 264,
+          "negatives": 1868,
+          "masked": 0,
+          "auroc": 0.8954541399000713,
+          "average_precision": 0.6295162966421901,
+          "sensitivity": 0.6515151515151515,
+          "specificity": 0.9202355460385439,
+          "precision": 0.5358255451713395
+        }
+      },
+      "per_target_delta_vs_baseline": {
+        "NORM": {
+          "average_precision": -0.0022417333612627655,
+          "auroc": -0.0016252560334847344,
+          "sensitivity": 0.025263157894736876,
+          "specificity": -0.027918781725888353,
+          "precision": -0.019306263074104324
+        },
+        "MI": {
+          "average_precision": -0.005405149951707822,
+          "auroc": -0.00014981361080068645,
+          "sensitivity": 0.0018691588785046953,
+          "specificity": 0.0025046963055729288,
+          "precision": 0.00614905805487076
+        },
+        "ISCHEMIA": {
+          "average_precision": 0.002489861524336834,
+          "auroc": 0.0005971842761379742,
+          "sensitivity": 0.004016064257028162,
+          "specificity": -0.0005310674455656361,
+          "precision": -0.0011686563410702178
+        },
+        "STTC": {
+          "average_precision": 0.0018966844815329065,
+          "auroc": 0.0011093055163624577,
+          "sensitivity": 0.0036101083032491488,
+          "specificity": 0.0021563342318059453,
+          "precision": 0.0063480405015476915
+        },
+        "BBB": {
+          "average_precision": 0.0042633010851388375,
+          "auroc": 0.004110980083857463,
+          "sensitivity": 0.008928571428571397,
+          "specificity": 0.002096436058700246,
+          "precision": 0.015633275499954413
+        },
+        "OTHER_CD": {
+          "average_precision": 0.0036780855370650567,
+          "auroc": -0.0010399420529800807,
+          "sensitivity": 0.0,
+          "specificity": -0.002207505518763808,
+          "precision": -0.007050253942796014
+        },
+        "HYP": {
+          "average_precision": -0.0015551077323568974,
+          "auroc": 0.001273441048601609,
+          "sensitivity": 0.015151515151515138,
+          "specificity": -0.010706638115631772,
+          "precision": -0.029831020485226123
+        }
+      }
+    },
+    "lead-scaling": {
+      "bundle": "artifacts/kaggle-preprocessing/lead-scaling/run/bundle.pt",
+      "bundle_sha256": "b616edc6515441a0605cd5e5202f4efa3c4b0f063986d6ea68c73e9be2fee2f8",
+      "validation_report": "artifacts/kaggle-preprocessing/lead-scaling/run/tracking/validation.json",
+      "validation_report_sha256": "f9cc009035dc0c39b8e11a46da5a2347a370f705107252828946fe16152035f2",
+      "code_revision": "fc097c8b46d40dd59750647cf174bfa1466a322d+worktree.5212803d7b6b",
+      "training_mlflow_run_id": "aa25e7e61ac24affb4ce02c5400e3eaa",
+      "thresholds": [
+        0.5339222550392151,
+        0.2830720841884613,
+        0.2948439419269562,
+        0.36861202120780945,
+        0.2954394221305847,
+        0.3242264986038208,
+        0.26633980870246887
+      ],
+      "signal_transform": {
+        "variant": "lead-scaling",
+        "version": 1,
+        "rms_mv": [
+          0.1596468446224098,
+          0.1588972658027411,
+          0.15903687053170504,
+          0.13801603197048154,
+          0.13811331176805605,
+          0.1373496606004471,
+          0.2333617644839235,
+          0.33331375461460494,
+          0.32668190974619055,
+          0.29176436681629264,
+          0.27013680286136527,
+          0.2785942035301241
+        ]
+      },
+      "best_epoch": 13,
+      "best_validation_bce": 0.23334440370885337,
+      "macro": {
+        "auroc": 0.9249039122522993,
+        "average_precision": 0.7408416087293122
+      },
+      "macro_delta_vs_baseline": {
+        "auroc": 0.0007898900968449363,
+        "average_precision": 0.0021704836186365872
+      },
+      "per_target": {
+        "NORM": {
+          "support": 2132,
+          "positives": 950,
+          "negatives": 1182,
+          "masked": 0,
+          "auroc": 0.9433707364858848,
+          "average_precision": 0.9262158327368132,
+          "sensitivity": 0.9010526315789473,
+          "specificity": 0.8485617597292724,
+          "precision": 0.8270531400966183
+        },
+        "MI": {
+          "support": 2132,
+          "positives": 535,
+          "negatives": 1597,
+          "masked": 0,
+          "auroc": 0.9235552642513123,
+          "average_precision": 0.8311987497073416,
+          "sensitivity": 0.7757009345794392,
+          "specificity": 0.9010644959298685,
+          "precision": 0.7242582897033158
+        },
+        "ISCHEMIA": {
+          "support": 2132,
+          "positives": 249,
+          "negatives": 1883,
+          "masked": 0,
+          "auroc": 0.9429518392209304,
+          "average_precision": 0.6939124813895561,
+          "sensitivity": 0.6907630522088354,
+          "specificity": 0.9500796601168349,
+          "precision": 0.6466165413533834
+        },
+        "STTC": {
+          "support": 2132,
+          "positives": 277,
+          "negatives": 1855,
+          "masked": 0,
+          "auroc": 0.8990376288108052,
+          "average_precision": 0.5322565438336412,
+          "sensitivity": 0.6462093862815884,
+          "specificity": 0.9110512129380054,
+          "precision": 0.5203488372093024
+        },
+        "BBB": {
+          "support": 2132,
+          "positives": 224,
+          "negatives": 1908,
+          "masked": 0,
+          "auroc": 0.9820141696615753,
+          "average_precision": 0.9078695543663914,
+          "sensitivity": 0.8616071428571429,
+          "specificity": 0.9779874213836478,
+          "precision": 0.8212765957446808
+        },
+        "OTHER_CD": {
+          "support": 2132,
+          "positives": 320,
+          "negatives": 1812,
+          "masked": 0,
+          "auroc": 0.8891176876379691,
+          "average_precision": 0.670532558194779,
+          "sensitivity": 0.60625,
+          "specificity": 0.9403973509933775,
+          "precision": 0.6423841059602649
+        },
+        "HYP": {
+          "support": 2132,
+          "positives": 264,
+          "negatives": 1868,
+          "masked": 0,
+          "auroc": 0.8942800596976186,
+          "average_precision": 0.6239055408766631,
+          "sensitivity": 0.5946969696969697,
+          "specificity": 0.9400428265524625,
+          "precision": 0.5836431226765799
+        }
+      },
+      "per_target_delta_vs_baseline": {
+        "NORM": {
+          "average_precision": 0.00030889295048441845,
+          "auroc": -0.000824650458634002,
+          "sensitivity": -0.017894736842105297,
+          "specificity": 0.025380710659898442,
+          "precision": 0.020213953405305962
+        },
+        "MI": {
+          "average_precision": 0.00036065155987896613,
+          "auroc": 0.0020833455251960675,
+          "sensitivity": 0.03925233644859816,
+          "specificity": -0.01440200375704448,
+          "precision": -0.02054322258401875
+        },
+        "ISCHEMIA": {
+          "average_precision": 0.004057086799877263,
+          "auroc": 0.0015612103219035944,
+          "sensitivity": 0.012048192771084376,
+          "specificity": -0.0021242697822623224,
+          "precision": -0.005893111156269115
+        },
+        "STTC": {
+          "average_precision": 0.003441179262775429,
+          "auroc": -4.476145065990256e-05,
+          "sensitivity": -0.04693140794223827,
+          "specificity": 0.018867924528301883,
+          "precision": 0.030552918841955434
+        },
+        "BBB": {
+          "average_precision": 0.006286252764593936,
+          "auroc": 0.0017010145253069098,
+          "sensitivity": 0.0,
+          "specificity": 0.0,
+          "precision": 0.0
+        },
+        "OTHER_CD": {
+          "average_precision": 0.007905185490730271,
+          "auroc": 0.0009537113686534093,
+          "sensitivity": -0.05312500000000009,
+          "specificity": 0.013796909492273746,
+          "precision": 0.029012012937009057
+        },
+        "HYP": {
+          "average_precision": -0.007165863497883951,
+          "auroc": 9.936084614892149e-05,
+          "sensitivity": -0.04166666666666663,
+          "specificity": 0.009100642398286896,
+          "precision": 0.017986557020014282
+        }
+      }
+    }
+  }
+}
