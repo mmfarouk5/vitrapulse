@@ -1,0 +1,20 @@
+architecture = "per-lead-cnn-v1"
+
+[model]
+branch_channels = [8, 16]
+joint_channels = [96, 96]
+kernel_size = 3
+hidden_features = 64
+batch_norm = true
+feature_dropout = 0.1
+classifier_dropout = 0.3
+
+[training]
+epochs = 15
+seed = 42
+batch_size = 32
+learning_rate = 0.001
+weight_decay = 0.0001
+
+[tracking]
+experiment_name = "vitrapulse-per-lead-cnn-mid"
