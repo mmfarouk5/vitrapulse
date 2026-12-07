@@ -17,7 +17,7 @@ DEFAULT_BIDIRECTIONAL = True
 DEFAULT_LSTM_DROPOUT = 0.2
 
 
-def _validate_lstm_hyperparams(
+def validate_lstm_hyperparams(
     hidden_size: int,
     num_layers: int,
     bidirectional: bool,
@@ -58,7 +58,7 @@ class BaselineLSTM(nn.Module):
         classifier_dropout: float = DEFAULT_CLASSIFIER_DROPOUT,
     ) -> None:
         super().__init__()
-        _validate_lstm_hyperparams(
+        validate_lstm_hyperparams(
             hidden_size,
             num_layers,
             bidirectional,

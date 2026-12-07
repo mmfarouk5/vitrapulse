@@ -3,6 +3,7 @@
 from vitrapulse.models.baseline_cnn import BaselineCNN, DemographicCNN
 from vitrapulse.models.lstm import BaselineLSTM
 from vitrapulse.models.per_lead_cnn import PerLeadCNN
+from vitrapulse.models.per_lead_cnn_lstm import PerLeadCNNLSTM
 
 DEFAULT_ARCHITECTURE = BaselineCNN.architecture
 ARCHITECTURES = {
@@ -10,6 +11,7 @@ ARCHITECTURES = {
     DemographicCNN.architecture: DemographicCNN,
     PerLeadCNN.architecture: PerLeadCNN,
     BaselineLSTM.architecture: BaselineLSTM,
+    PerLeadCNNLSTM.architecture: PerLeadCNNLSTM,
 }
 
 

@@ -35,7 +35,8 @@ def _attributions(
     delta = x - reference
     gradients = torch.zeros_like(x)
     alphas = (torch.arange(STEPS, device=x.device, dtype=x.dtype) + 0.5) / STEPS
-    with torch.enable_grad():
+    # Disable cuDNN RNN kernels so eval-mode backward works on CUDA for LSTM models.
+    with torch.enable_grad(), torch.backends.cudnn.flags(enabled=False):
         for batch in alphas.split(8):
             path = (reference + batch[:, None, None] * delta).requires_grad_()
             logits = model(path)[:, target]

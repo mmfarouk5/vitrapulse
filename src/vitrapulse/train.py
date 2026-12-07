@@ -33,10 +33,14 @@ from vitrapulse.tracking import (
 )
 
 
-def step(model, optimizer, signal, targets, *demographics):
+def step(
+    model, optimizer, signal, targets, *demographics, grad_clip: float | None = None
+):
     optimizer.zero_grad(set_to_none=True)
     loss = F.binary_cross_entropy_with_logits(model(signal, *demographics), targets)
     loss.backward()
+    if grad_clip is not None:
+        torch.nn.utils.clip_grad_norm_(model.parameters(), grad_clip)
     optimizer.step()
     return loss.detach().item()
 
@@ -72,6 +76,7 @@ def train(
     batch_size: int = 32,
     learning_rate: float = 0.001,
     weight_decay: float = 0.0001,
+    grad_clip: float | None = None,
     device: str = "cpu",
     architecture: str = DEFAULT_ARCHITECTURE,
     model_config: dict | None = None,
@@ -91,6 +96,8 @@ def train(
         raise ValueError("Expected positive epochs, batch size and learning rate")
     if not math.isfinite(weight_decay) or weight_decay < 0:
         raise ValueError("Expected nonnegative finite weight decay")
+    if grad_clip is not None and (not math.isfinite(grad_clip) or grad_clip <= 0):
+        raise ValueError("Expected positive finite gradient clip norm")
     if device not in {"cpu", "cuda"}:
         raise ValueError("Training device must be cpu or cuda")
     if device == "cuda" and not torch.cuda.is_available():
@@ -145,6 +152,8 @@ def train(
         "split_policy": SPLIT_POLICY,
         "selection_metric": "validation_bce",
     }
+    if grad_clip is not None:
+        settings["grad_clip"] = grad_clip
     if dataset.demographic_settings is not None:
         settings["demographics"] = dataset.demographic_settings
     with tracked_run(
@@ -179,6 +188,7 @@ def train(
                     signal.to(device),
                     labels.to(device),
                     *(features.to(device) for features in demographics_batch),
+                    grad_clip=grad_clip,
                 )
                 total += loss * labels.numel()
                 entries += labels.numel()

@@ -22,6 +22,54 @@ DEFAULT_KERNEL_SIZE = 3
 MAX_POOL_BLOCKS = 9
 
 
+def build_per_lead_stages(
+    branch_channels: tuple[int, ...] | list[int],
+    joint_channels: tuple[int, ...] | list[int],
+    *,
+    kernel_size: int,
+    batch_norm: bool,
+    feature_dropout: float,
+) -> tuple[nn.Sequential, nn.Sequential, int]:
+    """Validate stage widths and build isolated per-lead and joint conv stages."""
+    validate_channel_widths(branch_channels, label="branch_channels")
+    validate_channel_widths(joint_channels, allow_empty=True, label="joint_channels")
+    if len(branch_channels) + len(joint_channels) > MAX_POOL_BLOCKS:
+        raise ValueError(
+            f"Expected at most {MAX_POOL_BLOCKS} total blocks for 1000-sample inputs"
+        )
+    leads = len(LEAD_ORDER)
+    branch_blocks: list[nn.Module] = []
+    inputs = leads
+    for width in branch_channels:
+        outputs = leads * width
+        branch_blocks.extend(
+            conv_block(
+                inputs,
+                outputs,
+                kernel_size,
+                groups=leads,
+                batch_norm=batch_norm,
+                feature_dropout=feature_dropout,
+            )
+        )
+        inputs = outputs
+
+    joint_blocks: list[nn.Module] = []
+    for width in joint_channels:
+        joint_blocks.extend(
+            conv_block(
+                inputs,
+                width,
+                kernel_size,
+                groups=1,
+                batch_norm=batch_norm,
+                feature_dropout=feature_dropout,
+            )
+        )
+        inputs = width
+    return nn.Sequential(*branch_blocks), nn.Sequential(*joint_blocks), inputs
+
+
 class PerLeadCNN(nn.Module):
     """Twelve isolated 1D CNN branches with configurable late or mid cross-lead fusion."""
 
@@ -40,20 +88,19 @@ class PerLeadCNN(nn.Module):
         classifier_dropout: float = DEFAULT_CLASSIFIER_DROPOUT,
     ) -> None:
         super().__init__()
-        validate_channel_widths(branch_channels, label="branch_channels")
-        validate_channel_widths(
-            joint_channels, allow_empty=True, label="joint_channels"
-        )
-        if len(branch_channels) + len(joint_channels) > MAX_POOL_BLOCKS:
-            raise ValueError(
-                f"Expected at most {MAX_POOL_BLOCKS} total blocks for 1000-sample inputs"
-            )
         validate_common_hyperparams(
             kernel_size,
             hidden_features,
             batch_norm,
             feature_dropout,
             classifier_dropout,
+        )
+        self.branches, self.joint, inputs = build_per_lead_stages(
+            branch_channels,
+            joint_channels,
+            kernel_size=kernel_size,
+            batch_norm=batch_norm,
+            feature_dropout=feature_dropout,
         )
 
         self.model_config = {
@@ -65,39 +112,6 @@ class PerLeadCNN(nn.Module):
             "feature_dropout": float(feature_dropout),
             "classifier_dropout": float(classifier_dropout),
         }
-
-        leads = len(LEAD_ORDER)
-        branch_blocks: list[nn.Module] = []
-        inputs = leads
-        for width in branch_channels:
-            outputs = leads * width
-            branch_blocks.extend(
-                conv_block(
-                    inputs,
-                    outputs,
-                    kernel_size,
-                    groups=leads,
-                    batch_norm=batch_norm,
-                    feature_dropout=feature_dropout,
-                )
-            )
-            inputs = outputs
-        self.branches = nn.Sequential(*branch_blocks)
-
-        joint_blocks: list[nn.Module] = []
-        for width in joint_channels:
-            joint_blocks.extend(
-                conv_block(
-                    inputs,
-                    width,
-                    kernel_size,
-                    groups=1,
-                    batch_norm=batch_norm,
-                    feature_dropout=feature_dropout,
-                )
-            )
-            inputs = width
-        self.joint = nn.Sequential(*joint_blocks)
         self.pool = nn.AdaptiveAvgPool1d(1)
         self.project, self.head = build_classifier(
             inputs, hidden_features, classifier_dropout

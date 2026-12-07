@@ -12,6 +12,7 @@ TRAINING_OPTIONS = {
     "batch_size": int,
     "learning_rate": float,
     "weight_decay": float,
+    "grad_clip": float,
     "device": str,
     "expected_dataset_version": str,
 }
@@ -55,6 +56,8 @@ def load_experiment(path: Path | None) -> Experiment:
     if not isinstance(architecture, str):
         raise ValueError("Expected an architecture name")
     _check_options(training, TRAINING_OPTIONS, "training")
+    if "grad_clip" in training and training["grad_clip"] <= 0:
+        raise ValueError("training.grad_clip must be positive")
     _check_options(tracking, TRACKING_OPTIONS, "tracking")
     return Experiment(architecture, model, training, tracking)
 
