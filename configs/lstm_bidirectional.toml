@@ -1,0 +1,19 @@
+architecture = "lstm-v1"
+
+[model]
+hidden_size = 64
+num_layers = 2
+bidirectional = true
+lstm_dropout = 0.2
+hidden_features = 64
+classifier_dropout = 0.3
+
+[training]
+epochs = 15
+seed = 42
+batch_size = 32
+learning_rate = 0.001
+weight_decay = 0.0001
+
+[tracking]
+experiment_name = "vitrapulse-lstm-bidirectional"

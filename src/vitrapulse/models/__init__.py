@@ -1,6 +1,7 @@
 """Resolve the architectures supported by training and inference."""
 
 from vitrapulse.models.baseline_cnn import BaselineCNN, DemographicCNN
+from vitrapulse.models.lstm import BaselineLSTM
 from vitrapulse.models.per_lead_cnn import PerLeadCNN
 
 DEFAULT_ARCHITECTURE = BaselineCNN.architecture
@@ -8,6 +9,7 @@ ARCHITECTURES = {
     BaselineCNN.architecture: BaselineCNN,
     DemographicCNN.architecture: DemographicCNN,
     PerLeadCNN.architecture: PerLeadCNN,
+    BaselineLSTM.architecture: BaselineLSTM,
 }
 
 
