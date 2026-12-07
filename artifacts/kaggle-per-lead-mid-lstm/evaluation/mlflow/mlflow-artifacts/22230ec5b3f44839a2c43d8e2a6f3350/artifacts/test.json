@@ -1,0 +1,420 @@
+{
+  "split": "test",
+  "per_target": {
+    "NORM": {
+      "support": 2135,
+      "positives": 959,
+      "negatives": 1176,
+      "masked": 0,
+      "auroc": 0.9421795308321451,
+      "average_precision": 0.9188158279989154,
+      "sensitivity": 0.8915537017726799,
+      "specificity": 0.842687074829932,
+      "precision": 0.8221153846153846
+    },
+    "MI": {
+      "support": 2135,
+      "positives": 542,
+      "negatives": 1593,
+      "masked": 0,
+      "auroc": 0.9228439459535838,
+      "average_precision": 0.8350232047144506,
+      "sensitivity": 0.7195571955719557,
+      "specificity": 0.9246704331450094,
+      "precision": 0.7647058823529411
+    },
+    "ISCHEMIA": {
+      "support": 2135,
+      "positives": 240,
+      "negatives": 1895,
+      "masked": 0,
+      "auroc": 0.945259454705365,
+      "average_precision": 0.735441476659468,
+      "sensitivity": 0.65,
+      "specificity": 0.9667546174142481,
+      "precision": 0.7123287671232876
+    },
+    "STTC": {
+      "support": 2135,
+      "positives": 269,
+      "negatives": 1866,
+      "masked": 0,
+      "auroc": 0.905142702319336,
+      "average_precision": 0.6038604871146298,
+      "sensitivity": 0.6877323420074349,
+      "specificity": 0.9105037513397642,
+      "precision": 0.5255681818181818
+    },
+    "BBB": {
+      "support": 2135,
+      "positives": 226,
+      "negatives": 1909,
+      "masked": 0,
+      "auroc": 0.9899312525206636,
+      "average_precision": 0.9411196728999726,
+      "sensitivity": 0.8185840707964602,
+      "specificity": 0.9916186485070718,
+      "precision": 0.9203980099502488
+    },
+    "OTHER_CD": {
+      "support": 2135,
+      "positives": 320,
+      "negatives": 1815,
+      "masked": 0,
+      "auroc": 0.88090564738292,
+      "average_precision": 0.6957057785161828,
+      "sensitivity": 0.61875,
+      "specificity": 0.9443526170798898,
+      "precision": 0.6622073578595318
+    },
+    "HYP": {
+      "support": 2135,
+      "positives": 252,
+      "negatives": 1883,
+      "masked": 0,
+      "auroc": 0.8855107098601522,
+      "average_precision": 0.6383671700568407,
+      "sensitivity": 0.6587301587301587,
+      "specificity": 0.9176845459373341,
+      "precision": 0.5171339563862928
+    }
+  },
+  "macro": {
+    "auroc": {
+      "value": 0.9245390347963094,
+      "defined_labels": 7
+    },
+    "average_precision": {
+      "value": 0.76690480256578,
+      "defined_labels": 7
+    }
+  },
+  "dataset_version": "ptbxl-1.0.3/43440686e0826e27cc73de5394e7a603a54a3ca4239bde9521eb61a871f063d1/d8a067260d90cfdd65c53c7f95ef0a7fb879a7afaade1a0347a90476f4276448",
+  "baseline_comparison": {
+    "report_sha256": "f4b902e414ca598876883455a24879622610c4189ba3120b298ed5b6ca0a8bfb",
+    "mlflow_run_id": "e11fbf0d1a5f482db2d8bcd8eb876452",
+    "macro_delta": {
+      "auroc": 0.000824098225625236,
+      "average_precision": 0.011967890208862908
+    },
+    "per_target_delta": {
+      "NORM": {
+        "auroc": -0.002938505955040971,
+        "average_precision": -0.00601307229066117,
+        "sensitivity": -0.014598540145985384,
+        "specificity": -0.004251700680272141,
+        "precision": -0.006292623010926146
+      },
+      "MI": {
+        "auroc": -0.0019701044468072304,
+        "average_precision": -0.0014102542246489103,
+        "sensitivity": -0.040590405904059046,
+        "specificity": 0.023854362837413712,
+        "precision": 0.04189886480908145
+      },
+      "ISCHEMIA": {
+        "auroc": -0.0003583992963940297,
+        "average_precision": 0.016793976881867123,
+        "sensitivity": -0.012499999999999956,
+        "specificity": 0.0068601583113456766,
+        "precision": 0.03573302244243659
+      },
+      "STTC": {
+        "auroc": 0.0011773987257795993,
+        "average_precision": 0.03026837575434571,
+        "sensitivity": -0.026022304832713727,
+        "specificity": 0.008038585209003246,
+        "precision": 0.012199197860962463
+      },
+      "BBB": {
+        "auroc": 0.00271652210998663,
+        "average_precision": 0.02262200572817674,
+        "sensitivity": -0.06194690265486724,
+        "specificity": 0.013095861707700385,
+        "precision": 0.09123134328358207
+      },
+      "OTHER_CD": {
+        "auroc": 0.011329201101928255,
+        "average_precision": 0.02746284864126891,
+        "sensitivity": -0.006249999999999978,
+        "specificity": 0.016528925619834767,
+        "precision": 0.057977750608776524
+      },
+      "HYP": {
+        "auroc": -0.004187424660074712,
+        "average_precision": -0.005948649028308495,
+        "sensitivity": 0.08333333333333337,
+        "specificity": -0.03292618162506633,
+        "precision": -0.09210974109269876
+      }
+    }
+  },
+  "patient_bootstrap": {
+    "method": "patient_cluster_percentile_95",
+    "seed": 42,
+    "repetitions": 1000,
+    "patients": 1861,
+    "intervals": {
+      "NORM/auroc": {
+        "bounds": [
+          0.9319237726561603,
+          0.9515465908784402
+        ],
+        "defined_draws": 1000
+      },
+      "NORM/average_precision": {
+        "bounds": [
+          0.9001263545775933,
+          0.935014811991714
+        ],
+        "defined_draws": 1000
+      },
+      "NORM/sensitivity": {
+        "bounds": [
+          0.8704814337986178,
+          0.9111783304427087
+        ],
+        "defined_draws": 1000
+      },
+      "NORM/specificity": {
+        "bounds": [
+          0.8202031114952464,
+          0.8629151270526273
+        ],
+        "defined_draws": 1000
+      },
+      "NORM/precision": {
+        "bounds": [
+          0.7986005099455731,
+          0.8452938005390835
+        ],
+        "defined_draws": 1000
+      },
+      "MI/auroc": {
+        "bounds": [
+          0.9093809883077834,
+          0.9360598765666245
+        ],
+        "defined_draws": 1000
+      },
+      "MI/average_precision": {
+        "bounds": [
+          0.8050348773335212,
+          0.8624423475926417
+        ],
+        "defined_draws": 1000
+      },
+      "MI/sensitivity": {
+        "bounds": [
+          0.6775352995952186,
+          0.7597116451016636
+        ],
+        "defined_draws": 1000
+      },
+      "MI/specificity": {
+        "bounds": [
+          0.9109677419354839,
+          0.9374654015624236
+        ],
+        "defined_draws": 1000
+      },
+      "MI/precision": {
+        "bounds": [
+          0.7267303433001107,
+          0.8036365476628634
+        ],
+        "defined_draws": 1000
+      },
+      "ISCHEMIA/auroc": {
+        "bounds": [
+          0.931701571251109,
+          0.9581614374172438
+        ],
+        "defined_draws": 1000
+      },
+      "ISCHEMIA/average_precision": {
+        "bounds": [
+          0.6812126933487436,
+          0.788440463519782
+        ],
+        "defined_draws": 1000
+      },
+      "ISCHEMIA/sensitivity": {
+        "bounds": [
+          0.5892422873818789,
+          0.7112233343074225
+        ],
+        "defined_draws": 1000
+      },
+      "ISCHEMIA/specificity": {
+        "bounds": [
+          0.9572784516249958,
+          0.9746402958314657
+        ],
+        "defined_draws": 1000
+      },
+      "ISCHEMIA/precision": {
+        "bounds": [
+          0.6545412651864265,
+          0.7725310359383694
+        ],
+        "defined_draws": 1000
+      },
+      "STTC/auroc": {
+        "bounds": [
+          0.886266118951844,
+          0.921646564913719
+        ],
+        "defined_draws": 1000
+      },
+      "STTC/average_precision": {
+        "bounds": [
+          0.542964099292575,
+          0.6606956703035504
+        ],
+        "defined_draws": 1000
+      },
+      "STTC/sensitivity": {
+        "bounds": [
+          0.6313725490196078,
+          0.7421602787456446
+        ],
+        "defined_draws": 1000
+      },
+      "STTC/specificity": {
+        "bounds": [
+          0.8969196493065199,
+          0.9242348874420533
+        ],
+        "defined_draws": 1000
+      },
+      "STTC/precision": {
+        "bounds": [
+          0.47318281418236086,
+          0.5789545585274662
+        ],
+        "defined_draws": 1000
+      },
+      "BBB/auroc": {
+        "bounds": [
+          0.9839191635789045,
+          0.9943938898472683
+        ],
+        "defined_draws": 1000
+      },
+      "BBB/average_precision": {
+        "bounds": [
+          0.91499806348499,
+          0.96392072155086
+        ],
+        "defined_draws": 1000
+      },
+      "BBB/sensitivity": {
+        "bounds": [
+          0.7629111566789422,
+          0.8711175656984785
+        ],
+        "defined_draws": 1000
+      },
+      "BBB/specificity": {
+        "bounds": [
+          0.9866303617133237,
+          0.9958765007848628
+        ],
+        "defined_draws": 1000
+      },
+      "BBB/precision": {
+        "bounds": [
+          0.8743712015575259,
+          0.9607003655717434
+        ],
+        "defined_draws": 1000
+      },
+      "OTHER_CD/auroc": {
+        "bounds": [
+          0.8554700520294866,
+          0.9044604797396941
+        ],
+        "defined_draws": 1000
+      },
+      "OTHER_CD/average_precision": {
+        "bounds": [
+          0.6451254979646849,
+          0.7428414814575655
+        ],
+        "defined_draws": 1000
+      },
+      "OTHER_CD/sensitivity": {
+        "bounds": [
+          0.5632501850405033,
+          0.6754120073824775
+        ],
+        "defined_draws": 1000
+      },
+      "OTHER_CD/specificity": {
+        "bounds": [
+          0.9327071518044568,
+          0.9556358275423315
+        ],
+        "defined_draws": 1000
+      },
+      "OTHER_CD/precision": {
+        "bounds": [
+          0.6109091639871382,
+          0.7228111664295875
+        ],
+        "defined_draws": 1000
+      },
+      "HYP/auroc": {
+        "bounds": [
+          0.8620493220103796,
+          0.9087139902573413
+        ],
+        "defined_draws": 1000
+      },
+      "HYP/average_precision": {
+        "bounds": [
+          0.5777554168916634,
+          0.6967563728095885
+        ],
+        "defined_draws": 1000
+      },
+      "HYP/sensitivity": {
+        "bounds": [
+          0.6009154929577465,
+          0.7203432054134222
+        ],
+        "defined_draws": 1000
+      },
+      "HYP/specificity": {
+        "bounds": [
+          0.9048367895545314,
+          0.9300437675820225
+        ],
+        "defined_draws": 1000
+      },
+      "HYP/precision": {
+        "bounds": [
+          0.46487077668596044,
+          0.5706569054214483
+        ],
+        "defined_draws": 1000
+      },
+      "macro/auroc": {
+        "bounds": [
+          0.9171544856925958,
+          0.9312218351021253
+        ],
+        "defined_draws": 1000
+      },
+      "macro/average_precision": {
+        "bounds": [
+          0.7473108772280447,
+          0.7858692939279017
+        ],
+        "defined_draws": 1000
+      }
+    }
+  },
+  "mlflow_run_id": "22230ec5b3f44839a2c43d8e2a6f3350"
+}

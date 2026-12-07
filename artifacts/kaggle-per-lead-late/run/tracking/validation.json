@@ -1,0 +1,114 @@
+{
+  "split": "validation",
+  "per_target": {
+    "NORM": {
+      "support": 2132,
+      "positives": 950,
+      "negatives": 1182,
+      "masked": 0,
+      "auroc": 0.9406447591058866,
+      "average_precision": 0.9187020254990437,
+      "sensitivity": 0.9063157894736842,
+      "specificity": 0.8451776649746193,
+      "precision": 0.8247126436781609
+    },
+    "MI": {
+      "support": 2132,
+      "positives": 535,
+      "negatives": 1597,
+      "masked": 0,
+      "auroc": 0.9271940964073992,
+      "average_precision": 0.8323184464536637,
+      "sensitivity": 0.8242990654205608,
+      "specificity": 0.8753913587977458,
+      "precision": 0.6890625
+    },
+    "ISCHEMIA": {
+      "support": 2132,
+      "positives": 249,
+      "negatives": 1883,
+      "masked": 0,
+      "auroc": 0.9334949996480878,
+      "average_precision": 0.6707625421667526,
+      "sensitivity": 0.642570281124498,
+      "specificity": 0.9548592671269251,
+      "precision": 0.6530612244897959
+    },
+    "STTC": {
+      "support": 2132,
+      "positives": 277,
+      "negatives": 1855,
+      "masked": 0,
+      "auroc": 0.8912569209960396,
+      "average_precision": 0.5425932861188452,
+      "sensitivity": 0.6967509025270758,
+      "specificity": 0.8900269541778976,
+      "precision": 0.48614609571788414
+    },
+    "BBB": {
+      "support": 2132,
+      "positives": 224,
+      "negatives": 1908,
+      "masked": 0,
+      "auroc": 0.9814736822401917,
+      "average_precision": 0.8914750482387024,
+      "sensitivity": 0.8214285714285714,
+      "specificity": 0.9795597484276729,
+      "precision": 0.8251121076233184
+    },
+    "OTHER_CD": {
+      "support": 2132,
+      "positives": 320,
+      "negatives": 1812,
+      "masked": 0,
+      "auroc": 0.8831600096578367,
+      "average_precision": 0.6637623699323035,
+      "sensitivity": 0.55625,
+      "specificity": 0.9547461368653422,
+      "precision": 0.6846153846153846
+    },
+    "HYP": {
+      "support": 2132,
+      "positives": 264,
+      "negatives": 1868,
+      "masked": 0,
+      "auroc": 0.880949484134709,
+      "average_precision": 0.6204159666365898,
+      "sensitivity": 0.5643939393939394,
+      "specificity": 0.9416488222698073,
+      "precision": 0.5775193798449613
+    }
+  },
+  "macro": {
+    "auroc": {
+      "value": 0.9197391360271645,
+      "defined_labels": 7
+    },
+    "average_precision": {
+      "value": 0.7342899550065572,
+      "defined_labels": 7
+    }
+  },
+  "thresholds": [
+    0.5021854043006897,
+    0.31950101256370544,
+    0.2828371822834015,
+    0.28454864025115967,
+    0.3194490075111389,
+    0.31768834590911865,
+    0.19669431447982788
+  ],
+  "threshold_policy": [
+    "maximum_validation_f1_highest_tie",
+    "maximum_validation_f1_highest_tie",
+    "maximum_validation_f1_highest_tie",
+    "maximum_validation_f1_highest_tie",
+    "maximum_validation_f1_highest_tie",
+    "maximum_validation_f1_highest_tie",
+    "maximum_validation_f1_highest_tie"
+  ],
+  "mlflow_run_id": "17c84480f4c94935bd63ca0a0a0acc5e",
+  "selection_metric": "validation_bce",
+  "best_epoch": 13,
+  "best_validation_bce": 0.23995576215410194
+}

@@ -1,0 +1,32 @@
+{
+  "fold": 9,
+  "dataset_version": "ptbxl-1.0.3/43440686e0826e27cc73de5394e7a603a54a3ca4239bde9521eb61a871f063d1/d8a067260d90cfdd65c53c7f95ef0a7fb879a7afaade1a0347a90476f4276448",
+  "method": "paired_patient_cluster_percentile_95",
+  "metric": "macro_average_precision_delta_vs_baseline",
+  "seed": 42,
+  "repetitions": 1000,
+  "patients": 1905,
+  "comparisons": {
+    "lowpass": {
+      "delta": 0.0004964404831448999,
+      "bounds": [
+        -0.0025085223514406175,
+        0.0033301323704536946
+      ]
+    },
+    "noise-augmentation": {
+      "delta": 0.0004465630832494183,
+      "bounds": [
+        -0.003172636792172212,
+        0.003920696684254515
+      ]
+    },
+    "lead-scaling": {
+      "delta": 0.0021704836186365872,
+      "bounds": [
+        -0.002023320206465315,
+        0.006769728620544188
+      ]
+    }
+  }
+}
