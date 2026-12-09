@@ -44,6 +44,33 @@ def resolve_ports(env: dict[str, str]):
         env[variable] = address.strip().rsplit(":", 1)[-1]
 
 
+def sync_database_password(env: dict[str, str]):
+    # The Compose volume survives shutdown, but its initialized role password
+    # does not change when the launcher's private password file is recreated.
+    # Reset it over PostgreSQL's local socket before the app connects.
+    subprocess.run(
+        [
+            *COMPOSE,
+            "exec",
+            "-T",
+            "postgres",
+            "psql",
+            "-U",
+            "vitrapulse",
+            "-d",
+            "vitrapulse",
+            "-v",
+            "ON_ERROR_STOP=1",
+            "-v",
+            f"password={env['VP_LOCAL_PASSWORD']}",
+        ],
+        input="ALTER ROLE vitrapulse WITH PASSWORD :'password';\n",
+        text=True,
+        check=True,
+        env=env,
+    )
+
+
 def invite_doctor(email: str) -> int:
     password = STATE / "password"
     if not password.is_file():
@@ -92,7 +119,8 @@ def account(role):
         staged.replace(path)
     if "email" not in credentials:
         credentials.update(
-            email=f"{role}@vitrapulse.test", password=secrets.token_urlsafe(18)
+            email=f"{role}+{credentials['id']}@vitrapulse.test",
+            password=secrets.token_urlsafe(18),
         )
         subprocess.run(
             [*SERVICE, "set-password", credentials["id"], credentials["email"]],
@@ -131,6 +159,7 @@ def launch():
         env = local_environment(password)
         stack.callback(subprocess.run, [*COMPOSE, "down"], env=env)
         subprocess.run([*COMPOSE, "up", "-d", "--wait"], check=True, env=env)
+        sync_database_password(env)
         resolve_ports(env)
         os.environ.update(env)
         subprocess.run([*SERVICE, "init"], check=True)
