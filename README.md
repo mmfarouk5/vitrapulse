@@ -32,7 +32,10 @@ vitrapulse/
 ├── AGENTS.md                     # Repository clinical, ML, and engineering rules
 ├── configs/                      # TOML experiment configs for CNN, LSTM, and hybrid models
 ├── docs/
-│   └── ui-design-preview.html    # Standalone UI design preview
+│   ├── dataset-and-preprocessing.md  # Full PTB-XL 1.0.3 dataset, label, and preprocessing spec
+│   └── ui-design-preview.html        # Standalone UI design preview
+├── results/
+│   └── experiments.md                # Full validation/test tables, CIs, and per-target scores
 ├── scripts/
 │   ├── local-env.sh              # Shell environment helper for local Compose services
 │   ├── run-local                 # Interactive local demo launcher (Docker + worker + API)
@@ -62,6 +65,173 @@ vitrapulse/
 │   └── web/                      # Patient, doctor, and settings single-page web UI
 └── tests/                        # Unit, pipeline, workflow integration, and browser tests
 ```
+
+## Dataset and Preprocessing
+
+VitraPulse uses **PTB-XL 1.0.3** (`21,799` 12-lead ECGs from `18,869` patients). Each ECG is 10 seconds long at `100 Hz` in physical `mV` (`[12, 1000]` in lead order `I, II, III, aVR, aVL, aVF, V1–V6`).
+
+| Split | Folds | Raw ECGs | Label-Eligible | Supervised (`100hz-v2`) |
+|---|---|---:|---:|---:|
+| Train | 1–8 | 17,418 | 16,947 | 16,946 |
+| Validation | 9 | 2,183 | 2,132 | 2,132 |
+| Test | 10 | 2,198 | 2,135 | 2,135 |
+| **Total** | **1–10** | **21,799** | **21,214** | **21,213** |
+
+- **Patient-disjoint splits**: No patient appears in more than one split.
+- **Label mapping**: Diagnostic SCP statements (`diagnostic == 1`) map to 7 ordered targets: `NORM`, `MI`, `ISCHEMIA`, `STTC`, `BBB`, `OTHER_CD`, and `HYP`.
+- **Exclusions**: `585` ECGs are excluded before splitting (`411` with no mapped diagnosis, `13` with unknown likelihood only, `161` with partial masks). One training ECG (`ecg_id=12722`, `constant_lead` on `V5`) fails quality checks, leaving `21,213` supervised ECGs.
+- **Signal preparation**: Training and uploads share `vitrapulse.signals.prepare_signal`. Default inputs use raw `mV` (`normalization = "none"`). Optional transforms (`lead-scaling`, `lowpass`, `noise-augmentation`) and age/sex features (`ptbxl-age-sex-v1.json`) were also tested.
+
+See [docs/dataset-and-preprocessing.md](docs/dataset-and-preprocessing.md) for label rules, per-target counts, and quality flags.
+
+## Experiment Results Table
+
+All models trained on `100hz-v2` using Kaggle `NvidiaTeslaT4` GPUs (`seed = 42`, `epochs = 15`, `batch_size = 32`). Metrics are on held-out test (`fold 10`, `n = 2,135`), except `EXP-04` and `EXP-05` which are on validation (`fold 9`, `n = 2,132`).
+
+| ID | Model / Architecture | Key Settings | Macro AUROC | Macro Average Precision | Training Time | Notes |
+|---|---|---|---:|---:|---|---|
+| `EXP-01` | Baseline 1D CNN (`baseline-cnn-v1`) | `channels=[32,64,128,128]`, `k=3`, raw mV | 0.9202 | 0.7459 | [TODO] | Baseline benchmark |
+| `EXP-02` | Baseline CNN + Age/Sex (`baseline-cnn-age-sex-v1`) | `EXP-01` + standardized `age` & `sex` | 0.9198 | 0.7451 | 8m 01s | No gain over `EXP-01` |
+| `EXP-03` | Baseline CNN + Lead Scaling (`baseline-cnn-v1`) | `EXP-01` + train per-lead RMS scaling | 0.9213 | 0.7463 | 56s | Best fold-9 transform |
+| `EXP-04` | Baseline CNN + Low-Pass (`baseline-cnn-v1`) | `EXP-01` + 4th-order 40 Hz Butterworth | 0.9237 (val) | 0.7392 (val) | 10m 03s | Fold 9 only (not tested) |
+| `EXP-05` | Baseline CNN + Noise Aug (`baseline-cnn-v1`) | `EXP-01` + 50% sine drift & Gaussian noise | 0.9247 (val) | 0.7391 (val) | 7m 05s | Fold 9 only (not tested) |
+| `EXP-06` | Per-Lead CNN, Late (`per-lead-cnn-v1`) | `branch=[8,16,32,32]`, `groups=12`, late fusion | 0.9160 | 0.7334 | 5m 57s | Weaker than joint CNN |
+| `EXP-07` | Per-Lead CNN, Mid (`per-lead-cnn-v1`) | `branch=[8,16]`, `joint=[96,96]`, mid fusion | 0.9237 | 0.7549 | 6m 56s | Strong CNN gain |
+| `EXP-08` | Unidirectional LSTM (`lstm-v1`) | 2 layers, `hidden=64`, `bidirectional=false` | 0.7310 | 0.3574 | 5m 57s | Weak on 1000-step input |
+| `EXP-09` | Bidirectional LSTM (`lstm-v1`) | 2 layers, `hidden=64`, `bidirectional=true` | 0.7984 | 0.4836 | 8m 47s | Beats `EXP-08`, behind CNNs |
+| **`EXP-10`** | **Per-Lead CNN + BiLSTM (`per-lead-cnn-lstm-v1`)** | `branch=[8,16]`, `joint=[96,96]`, 2L BiLSTM-64, `grad_clip=1.0` | **0.9245** | **0.7669** | 5m 31s | **Best overall** (best epoch 13) |
+
+See [results/experiments.md](results/experiments.md) for 95% confidence intervals, validation comparisons, and per-target scores.
+
+## Experiment Details
+
+All experiments used `AdamW` (`lr = 0.001`, `weight_decay = 0.0001`), `batch_size = 32`, `epochs = 15`, `seed = 42`, and unweighted binary cross-entropy with logits. Checkpoints were chosen by lowest validation BCE.
+
+### EXP-01: Baseline 1D CNN
+- **Goal**: Build a clean 4-block 1D CNN baseline from scratch.
+- **Architecture**: `BaselineCNN` (`baseline-cnn-v1`, 4 Conv1d blocks `[32, 64, 128, 128]`, 90,439 params).
+- **Hyperparameters**: `kernel_size = 3`, `batch_norm = true`, `feature_dropout = 0.1`, `classifier_dropout = 0.3`, 15 epochs, `lr = 0.001`.
+- **Data**: `100hz-v2` raw mV waveforms (`16,946` train, `2,132` val, `2,135` test).
+- **Result**: Best epoch 13 (val BCE `0.2340`). Test Macro AUROC `0.9202`, Macro average precision `0.7459`.
+- **Conclusion**: Strong baseline; sets the benchmark for all follow-up changes.
+
+### EXP-02: Baseline CNN + Age and Sex
+- **Goal**: Test if patient age and sex improve ECG classification.
+- **Architecture**: `DemographicCNN` (`baseline-cnn-age-sex-v1`, concatenates `[age_z, sex]` before the MLP head, 90,567 params).
+- **Hyperparameters**: Same as `EXP-01`, plus standardized age (capped at 90) and binary sex.
+- **Data**: `100hz-v2` paired with `ptbxl-age-sex-v1.json`.
+- **Result**: Best epoch 13 (val BCE `0.2377`). Test Macro AUROC `0.9198`, Macro average precision `0.7451`.
+- **Conclusion**: Late concatenation of age and sex did not improve over waveform-only `EXP-01`.
+
+### EXP-03: Baseline CNN + Per-Lead RMS Scaling
+- **Goal**: Check if equalizing per-lead amplitude scales helps learning.
+- **Architecture**: `BaselineCNN` (`baseline-cnn-v1`, 90,439 params).
+- **Hyperparameters**: Same as `EXP-01`, plus deterministic division by training-set per-lead RMS (`rms_mv`).
+- **Data**: `100hz-v2` with training-fitted lead scaling.
+- **Result**: Best epoch 13 (val BCE `0.2333`). Test Macro AUROC `0.9213`, Macro average precision `0.7463`.
+- **Conclusion**: Slight gain over `EXP-01` (`+0.0022` val average precision); selected as the best preprocessing transform on fold 9.
+
+### EXP-04: Baseline CNN + 40 Hz Low-Pass Filter
+- **Goal**: Test if removing high-frequency noise above 40 Hz improves performance.
+- **Architecture**: `BaselineCNN` (`baseline-cnn-v1`, 90,439 params).
+- **Hyperparameters**: Same as `EXP-01`, plus 4th-order zero-phase Butterworth filter (`cutoff_hz = 40.0`).
+- **Data**: `100hz-v2` filtered on train and validation (`fold 9` only).
+- **Result**: Best epoch 13 (val BCE `0.2347`). Val Macro AUROC `0.9237`, Macro average precision `0.7392`.
+- **Conclusion**: No meaningful gain over `EXP-01` on fold 9 (`+0.0005` val average precision); not promoted to test.
+
+### EXP-05: Baseline CNN + Noise Augmentation
+- **Goal**: Test if synthetic baseline drift and noise improve robustness.
+- **Architecture**: `BaselineCNN` (`baseline-cnn-v1`, 90,439 params).
+- **Hyperparameters**: Same as `EXP-01`, plus training augmentation (`p = 0.5`, sine drift `0.15–0.35 Hz` up to `0.08 mV`, Gaussian `std = 0.01 mV`).
+- **Data**: `100hz-v2` (`fold 9` validation evaluation only).
+- **Result**: Best epoch 13 (val BCE `0.2338`). Val Macro AUROC `0.9247`, Macro average precision `0.7391`.
+- **Conclusion**: Gain on fold 9 was too small (`+0.0004` val average precision); not promoted to test.
+
+### EXP-06: Per-Lead CNN with Late Fusion
+- **Goal**: Test keeping all 12 leads separate until global pooling.
+- **Architecture**: `PerLeadCNN` (`per-lead-cnn-v1`, grouped `groups=12` conv blocks `[8, 16, 32, 32]`, no joint convs, 87,399 params).
+- **Hyperparameters**: `kernel_size = 3`, `hidden_features = 64`, `feature_dropout = 0.1`, `classifier_dropout = 0.3`.
+- **Data**: `100hz-v2` raw mV waveforms.
+- **Result**: Best epoch 13 (val BCE `0.2400`). Test Macro AUROC `0.9160`, Macro average precision `0.7334`.
+- **Conclusion**: Pure per-lead branches miss spatial cross-lead patterns needed for ECG diagnosis.
+
+### EXP-07: Per-Lead CNN with Mid Fusion
+- **Goal**: Learn per-lead morphology first, then fuse across leads before pooling.
+- **Architecture**: `PerLeadCNN` (`per-lead-cnn-v1`, 2 grouped blocks `[8, 16]` + 2 joint blocks `[96, 96]`, 95,463 params).
+- **Hyperparameters**: `kernel_size = 3`, `hidden_features = 64`, `feature_dropout = 0.1`, `classifier_dropout = 0.3`.
+- **Data**: `100hz-v2` raw mV waveforms.
+- **Result**: Best epoch 13 (val BCE `0.2301`). Test Macro AUROC `0.9237`, Macro average precision `0.7549`.
+- **Conclusion**: Clear improvement over both `EXP-01` and `EXP-06`; mid-stage cross-lead fusion works well.
+
+### EXP-08: Unidirectional LSTM
+- **Goal**: Test a recurrent model directly on 100 Hz ECG time steps.
+- **Architecture**: `BaselineLSTM` (`lstm-v1`, 2-layer unidirectional LSTM with temporal mean pooling, 57,863 params).
+- **Hyperparameters**: `hidden_size = 64`, `num_layers = 2`, `bidirectional = false`, `lstm_dropout = 0.2`, `classifier_dropout = 0.3`.
+- **Data**: `100hz-v2` raw mV waveforms reshaped to `[1000, 12]`.
+- **Result**: Best epoch 2 (val BCE `0.3864`). Test Macro AUROC `0.7310`, Macro average precision `0.3574`.
+- **Conclusion**: Raw 1,000-step sequences are too long for a small unidirectional LSTM to learn well.
+
+### EXP-09: Bidirectional LSTM
+- **Goal**: Check if reading forward and backward sequence context improves the LSTM.
+- **Architecture**: `BaselineLSTM` (`lstm-v1`, 2-layer bidirectional LSTM with temporal mean pooling, 147,975 params).
+- **Hyperparameters**: `hidden_size = 64`, `num_layers = 2`, `bidirectional = true`, `lstm_dropout = 0.2`, `classifier_dropout = 0.3`.
+- **Data**: `100hz-v2` raw mV waveforms reshaped to `[1000, 12]`.
+- **Result**: Best epoch 15 (val BCE `0.3449`). Test Macro AUROC `0.7984`, Macro average precision `0.4836`.
+- **Conclusion**: Bidirectional context helps over `EXP-08`, but raw LSTMs still trail CNNs by a wide margin.
+
+### EXP-10: Per-Lead CNN + Mid Fusion + Bidirectional LSTM
+- **Goal**: Combine the mid-fusion per-lead CNN (`EXP-07`) with a BiLSTM sequence encoder.
+- **Architecture**: `PerLeadCNNLSTM` (`per-lead-cnn-lstm-v1`, `branch=[8, 16]`, `joint=[96, 96]` downsampling to 62 steps, then 2-layer BiLSTM, 279,783 params).
+- **Hyperparameters**: `kernel_size = 3`, `lstm_hidden = 64`, `lstm_layers = 2`, `bidirectional = true`, `lstm_dropout = 0.2`, `grad_clip = 1.0`.
+- **Data**: `100hz-v2` raw mV waveforms.
+- **Result**: Best epoch 13 (val BCE `0.2313`). Test Macro AUROC **0.9245**, Macro average precision **0.7669**.
+- **Conclusion**: Best overall model; CNN downsampling lets the BiLSTM model temporal rhythm cleanly.
+
+## Best Model
+
+- **Name**: `PerLeadCNNLSTM` (`per-lead-cnn-lstm-v1`, `EXP-10`, config [`configs/per_lead_cnn_mid_lstm.toml`](configs/per_lead_cnn_mid_lstm.toml)).
+- **Reason**: Achieved the highest held-out test Macro AUROC (`0.9245`, 95% CI `[0.9172, 0.9312]`) and Macro average precision (`0.7669`, 95% CI `[0.7473, 0.7859]`).
+- **File location**: `models/bundle.pt` (archived on the `artifacts` branch at `artifacts/kaggle-per-lead-mid-lstm/run/bundle.pt`).
+
+```python
+from pathlib import Path
+import torch
+from vitrapulse.bundle import load_bundle
+from vitrapulse.labels import LABEL_ORDER
+from vitrapulse.signals import prepare_signal
+from vitrapulse.waveforms import read_wfdb
+
+model, meta = load_bundle(Path("models/bundle.pt"))
+prepared = prepare_signal(read_wfdb("data/raw/records100/00000/00001_lr"))
+assert prepared.model_input_mv is not None
+
+with torch.inference_mode():
+    x = torch.from_numpy(prepared.model_input_mv).unsqueeze(0)
+    probs = model(x).sigmoid().squeeze(0).tolist()
+
+results = {
+    label: (round(prob, 3), prob >= thresh)
+    for label, prob, thresh in zip(LABEL_ORDER, probs, meta["thresholds"], strict=True)
+}
+print(results)
+```
+
+## Lessons Learned and Next Steps
+
+### Lessons Learned
+
+- **Mid cross-lead fusion matters**: Mixing leads after two per-lead blocks (`EXP-07`) beat both the joint baseline (`EXP-01`) and late fusion (`EXP-06`).
+- **CNN + BiLSTM beats raw LSTMs**: Compressing 1,000 samples to 62 steps with CNN blocks made the BiLSTM (`EXP-10`) accurate and fast.
+- **Simple demographic fusion did not help**: Appending `age` and `sex` before the classifier (`EXP-02`) slightly hurt performance.
+- **Preprocessing gains were small**: Per-lead RMS scaling (`EXP-03`) gave a slight boost over raw mV, while low-pass filtering and noise augmentation gave negligible gains on fold 9.
+- **Hardest targets**: On `EXP-10`, test average precision is high on `BBB` (`0.9411`) and `NORM` (`0.9188`), but lower on `STTC` (`0.6039`) and `HYP` (`0.6384`).
+
+### Next Steps
+
+- Test combining per-lead RMS scaling (`EXP-03`) with `PerLeadCNNLSTM` (`EXP-10`).
+- Address class imbalance on `HYP`, `STTC`, and `OTHER_CD` using class-weighted BCE or focal loss, plus learning-rate scheduling.
+- Validate real `500 Hz` device exports before enabling scoring on `500 Hz` clinical uploads.
+- [TODO] Add target clinical sensitivity/specificity goals and clinician pilot review outcomes.
 
 ## Requirements
 
